@@ -41,11 +41,9 @@ public class EcologyService {
         Dataset dataset = datasetRepository.findById(datasetId)
                 .orElseThrow(() -> new IllegalArgumentException("Набор данных не найден: " + datasetId));
 
-        // V — объёмная метрика [0..1][cite: 1]
         double sizeMb = dataset.getSizeMb() != null ? dataset.getSizeMb().doubleValue() : 0.0;
         double v = clamp01(sizeMb / props.getMaxSizeMb());
 
-        // D — доля дубликатов (по MD5 наборов и по строкам CSV)
         double dByHash = 0.0;
         if (dataset.getChecksumMd5() != null && !dataset.getChecksumMd5().isBlank()) {
             long sameHashCount = datasetRepository.findByChecksumMd5(dataset.getChecksumMd5()).size();
@@ -57,20 +55,17 @@ public class EcologyService {
                 ? Math.max(dByHash, csvDuplicateRatio)
                 : dByHash);
 
-        // S — доля «тёмных данных» (без обращений > staleDays)[cite: 1]
         double s = 0.0;
         Instant cutoff = Instant.now().minus(props.getStaleDays(), ChronoUnit.DAYS);
         if (dataset.getLastAccessedAt() == null || dataset.getLastAccessedAt().isBefore(cutoff)) {
             s = 1.0;
         }
 
-        // Q — доля записей/полей с дефектами качества (метаданные + строки CSV)
         double qMeta = calculateMissingFieldsRatio(dataset);
         double q = clamp01(csvMissingRatio != null
                 ? Math.max(qMeta, csvMissingRatio)
                 : qMeta);
 
-        // Интегральный индекс экологичности I[cite: 1]
         var w = props.getWeights();
         double rawIndex = w.getVolume() * (1.0 - v)
                 + w.getDuplicates() * (1.0 - d)

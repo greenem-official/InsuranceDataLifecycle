@@ -43,7 +43,7 @@ public class CsvInventoryService {
                 while ((line = reader.readLine()) != null) {
                     if (isFirstLine) {
                         isFirstLine = false;
-                        continue; // пропускаем строку заголовков CSV
+                        continue;
                     }
                     if (line.isBlank()) {
                         continue;
@@ -55,7 +55,6 @@ public class CsvInventoryService {
                         duplicateRows++;
                     }
 
-                    // Разбиваем по запятой или точке с запятой (часто встречается в выгрузках из Excel/1С)
                     String[] cells = line.split("[,;]", -1);
                     boolean hasEmpty = false;
                     for (String cell : cells) {

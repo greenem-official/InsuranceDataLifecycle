@@ -376,7 +376,6 @@ public class DashboardController {
         return "redirect:/";
     }
 
-    // 1. OWNER запрашивает удаление или архивацию своего набора
     @PostMapping("/datasets/{id}/request-removal")
     public String requestRemoval(@PathVariable Long id,
                                  @RequestParam(defaultValue = "DELETE") RetentionAction action,
@@ -405,7 +404,6 @@ public class DashboardController {
         return "redirect:/";
     }
 
-    // 2. STEWARD проверяет правило хранения и одобряет заявку
     @PostMapping("/datasets/{id}/approve-removal")
     public String approveRemoval(@PathVariable Long id,
                                  @AuthenticationPrincipal UserDetails principal) {
@@ -436,7 +434,6 @@ public class DashboardController {
         return "redirect:/";
     }
 
-    // 3. ADMIN исполняет подтверждённое удаление
     @PostMapping("/datasets/{id}/execute-delete")
     @Transactional
     public String executeDelete(@PathVariable Long id,
@@ -516,7 +513,6 @@ public class DashboardController {
         return "redirect:/";
     }
 
-    // Смена роли пользователя администратором
     @PostMapping("/admin/users/{id}/role")
     public String updateUserRole(@PathVariable Long id,
                                  @RequestParam Role role,
@@ -549,7 +545,6 @@ public class DashboardController {
         return "redirect:/";
     }
 
-    // Выгрузка сводного отчёта об экологичности данных (для AUDITOR и руководства)
     @GetMapping(value = "/reports/ecology.csv", produces = "text/csv; charset=UTF-8")
     @ResponseBody
     public org.springframework.http.ResponseEntity<byte[]> exportEcologyReport(
@@ -574,7 +569,6 @@ public class DashboardController {
         }
 
         StringBuilder csv = new StringBuilder();
-        // BOM для корректного открытия кириллицы в Excel
         csv.append('\uFEFF');
         csv.append("ID;Название;Категория;Размер_МБ;Записей;MD5;Статус;Владелец;Индекс_I;Дата_расчёта\n");
 

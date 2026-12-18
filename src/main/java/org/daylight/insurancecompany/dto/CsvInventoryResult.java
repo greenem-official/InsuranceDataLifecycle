@@ -11,6 +11,6 @@ public class CsvInventoryResult {
     private BigDecimal sizeMb;
     private long recordCount;
     private String checksumMd5;
-    private double duplicateRowRatio;   // доля дублирующихся строк внутри файла [0..1]
-    private double missingFieldRatio;   // доля строк с пустыми обязательными полями [0..1]
+    private double duplicateRowRatio;
+    private double missingFieldRatio;
 }

@@ -101,7 +101,6 @@ public class BackupService {
         }
 
         List<BackupMetadata.DatasetSnapshotItem> itemsToRestore = new ArrayList<>();
-        // Если копия инкрементальная — сначала подтягиваем базовый FULL бэкап, затем накладываем инкремент
         if (backup.getType() == BackupType.INCREMENTAL) {
             backupMetadataRepository.findAllByOrderByCreatedAtDesc().stream()
                     .filter(b -> b.getType() == BackupType.FULL && !b.getCreatedAt().isAfter(backup.getCreatedAt()))
@@ -124,7 +123,7 @@ public class BackupService {
         for (BackupMetadata.DatasetSnapshotItem row : itemsToRestore) {
             String name = Objects.toString(row.getName(), "Восстановленный набор");
             if (existingNames.contains(name)) {
-                continue; // не дублируем уже существующие в БД наборы
+                continue;
             }
 
             String ownerEmail = Objects.toString(row.getOwnerEmail(), "");

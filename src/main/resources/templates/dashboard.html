@@ -17,7 +17,6 @@
 </head>
 <body class="bg-[#EAEEF3] text-slate-900 antialiased selection:bg-slate-900 selection:text-white">
 
-<!-- Единая верхняя навигационная панель -->
 <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm">
     <div class="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div class="flex items-center gap-3 min-w-0">
@@ -63,7 +62,6 @@
 
 <main class="max-w-[1380px] mx-auto px-4 sm:px-6 py-7 space-y-8">
 
-    <!-- Системные уведомления -->
     <div th:if="${statusMessage != null}"
          class="flex items-center justify-between gap-3 bg-white border border-slate-300 border-l-4 border-l-teal-700 px-4 py-3 rounded-md shadow-xs text-xs text-slate-800">
         <div class="flex items-center gap-2.5">
@@ -79,7 +77,6 @@
         </div>
     </div>
 
-    <!-- Сводная полоса показателей стоимости, энергии и объёма -->
     <section th:if="${costReport != null}" class="bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden">
         <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -143,7 +140,6 @@
         </div>
     </section>
 
-    <!-- Карточка последнего расчёта метрик и рекомендаций -->
     <section th:if="${lastReport != null}" class="bg-white border border-slate-300 border-l-4 border-l-teal-700 rounded-md shadow-xs p-5">
         <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
@@ -188,7 +184,6 @@
         </div>
     </section>
 
-    <!-- Регистрация / загрузка CSV-набора (OWNER и STEWARD) -->
     <section th:if="${user.role.name() == 'OWNER' or user.role.name() == 'STEWARD'}"
              class="bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden">
         <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
@@ -262,7 +257,6 @@
         </form>
     </section>
 
-    <!-- Основной реестр наборов данных -->
     <section class="bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden">
         <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-300 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -277,7 +271,6 @@
             </div>
         </div>
 
-        <!-- Панель фильтрации и сортировки -->
         <form th:action="@{/}" method="get"
               class="px-5 py-3.5 bg-slate-100/80 border-b border-slate-300 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
             <input type="text" name="q" th:value="${q}" placeholder="Поиск по наименованию..."
@@ -414,7 +407,6 @@
         </div>
     </section>
 
-    <!-- Блок 3: Администрирование и политика хранения (вкладки) -->
     <section th:if="${user.role.name() == 'STEWARD' or user.role.name() == 'ADMIN'}"
              class="bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden">
         <div class="px-5 pt-3.5 bg-slate-50 border-b border-slate-300 flex flex-wrap items-center justify-between gap-3">
@@ -435,7 +427,6 @@
             <span class="text-[11px] font-medium text-slate-500 pb-2">Контур регламентов и администрирования</span>
         </div>
 
-        <!-- Вкладка 1: Правила хранения -->
         <div data-tab-panel="retention" class="p-5 space-y-4">
             <form th:action="@{/retention-rules}" method="post" class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
                 <input type="text" name="category" list="insuranceCategories"
@@ -475,7 +466,6 @@
             </div>
         </div>
 
-        <!-- Вкладка 2: Бэкапы (ADMIN) -->
         <div th:if="${user.role.name() == 'ADMIN'}" data-tab-panel="backups" class="hidden p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-xs text-slate-600">
@@ -544,7 +534,6 @@
             </div>
         </div>
 
-        <!-- Вкладка 3: Пользователи и роли (ADMIN) -->
         <div th:if="${user.role.name() == 'ADMIN' and allUsers != null}" data-tab-panel="users" class="hidden p-5">
             <div class="border border-slate-300 rounded overflow-x-auto">
                 <table class="w-full text-xs text-left border-collapse">
@@ -585,7 +574,6 @@
         </div>
     </section>
 
-    <!-- Блок 4: Аналитика динамики индекса + Журнал аудита -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div th:classappend="${canViewAudit ? 'lg:col-span-5' : 'lg:col-span-12'}"
              class="bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden flex flex-col justify-between">
@@ -620,7 +608,6 @@
 </main>
 
 <script th:inline="javascript">
-    // Переключение вкладок администрирования
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const target = btn.getAttribute('data-tab-btn');
@@ -637,7 +624,6 @@
         });
     });
 
-    // График истории индекса экологичности
     const historyData = /*[[${history}]]*/ [];
     const labels = historyData.map(h => '#' + h.id);
     const values = historyData.map(h => h.integralIndex);
