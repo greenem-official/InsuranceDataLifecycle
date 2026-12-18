@@ -38,3 +38,6 @@ app:
       duplicates: 0.30    # w2 (D)
       stale: 0.25         # w3 (S)
       quality: 0.25       # w4 (Q)
+  retention:
+    check-interval-ms: 3600000
+    initial-delay-ms: 60000
