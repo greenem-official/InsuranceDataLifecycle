@@ -41,13 +41,9 @@ public class BackupService {
         List<Dataset> targetDatasets;
         if (type == BackupType.INCREMENTAL && !existingBackups.isEmpty()) {
             Instant lastBackupTime = existingBackups.get(0).getCreatedAt();
-            // Берём наборы, обращение/изменение по которым произошло после последнего бэкапа
             targetDatasets = allDatasets.stream()
                     .filter(d -> d.getLastAccessedAt() != null && d.getLastAccessedAt().isAfter(lastBackupTime))
                     .toList();
-            if (targetDatasets.isEmpty()) {
-                targetDatasets = allDatasets; // если новых нет — фиксируем текущую дельту
-            }
         } else {
             type = BackupType.FULL;
             targetDatasets = allDatasets;
