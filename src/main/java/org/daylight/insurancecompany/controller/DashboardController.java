@@ -12,6 +12,7 @@ import org.daylight.insurancecompany.entity.User;
 import org.daylight.insurancecompany.repositories.mongodb.AuditLogRepository;
 import org.daylight.insurancecompany.repositories.mongodb.BackupMetadataRepository;
 import org.daylight.insurancecompany.repositories.postgresql.DatasetRepository;
+import org.daylight.insurancecompany.repositories.postgresql.DatasetSpecifications;
 import org.daylight.insurancecompany.repositories.postgresql.MetricsHistoryRepository;
 import org.daylight.insurancecompany.repositories.postgresql.RetentionRuleRepository;
 import org.daylight.insurancecompany.repositories.postgresql.UserRepository;
@@ -92,8 +93,8 @@ public class DashboardController {
             }
         }
 
-        List<Dataset> datasets = datasetRepository.searchDatasets(
-                ownerFilterId, q, category, statusFilter, minSize, maxSize, lastAccessInstant);
+        List<Dataset> datasets = datasetRepository.findAll(DatasetSpecifications.filter(
+                ownerFilterId, q, category, statusFilter, minSize, maxSize, lastAccessInstant));
         List<MetricsHistory> history = currentUser.getRole() == Role.OWNER
                 ? metricsHistoryRepository.findByDataset_Owner_IdOrderByCalculatedAtAsc(currentUser.getId())
                 : metricsHistoryRepository.findAllByOrderByCalculatedAtAsc();
@@ -554,7 +555,7 @@ public class DashboardController {
             throw new AccessDeniedException("Экспорт отчёта доступен только аудитору и администратору");
         }
 
-        List<Dataset> datasets = datasetRepository.searchDatasets(null, null, null, null, null, null, null);
+        List<Dataset> datasets = datasetRepository.findAll();
         List<MetricsHistory> history = metricsHistoryRepository.findAllByOrderByCalculatedAtAsc();
 
         Map<Long, MetricsHistory> latestMetrics = new HashMap<>();
