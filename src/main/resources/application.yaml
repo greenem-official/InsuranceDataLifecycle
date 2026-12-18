@@ -41,3 +41,7 @@ app:
   retention:
     check-interval-ms: 3600000
     initial-delay-ms: 60000
+  storage:
+    rub-per-gb-month: 15.0
+    kwh-per-gb-month: 0.12
+    stale-days: 365

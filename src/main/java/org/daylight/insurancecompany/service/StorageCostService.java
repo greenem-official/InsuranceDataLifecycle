@@ -1,5 +1,7 @@
 package org.daylight.insurancecompany.service;
 
+import lombok.RequiredArgsConstructor;
+import org.daylight.insurancecompany.config.StorageProperties;
 import org.daylight.insurancecompany.dto.LifecycleStatus;
 import org.daylight.insurancecompany.dto.StorageCostReportDto;
 import org.daylight.insurancecompany.entity.Dataset;
@@ -12,11 +14,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class StorageCostService {
-    // Базовые удельные показатели для страхового хранилища (на 1 ГБ в месяц)
-    private static final double RUB_PER_GB_MONTH = 15.0;
-    private static final double KWH_PER_GB_MONTH = 0.12;
-    private static final int STALE_DAYS_THRESHOLD = 365;
+    private final StorageProperties props;
 
     public StorageCostReportDto calculate(List<Dataset> datasets) {
         if (datasets == null || datasets.isEmpty()) {
@@ -39,8 +39,8 @@ public class StorageCostService {
                     ? ChronoUnit.DAYS.between(ds.getLastAccessedAt(), now)
                     : 0L;
 
-            int limitDays = ds.getRetentionDays() != null ? ds.getRetentionDays() : STALE_DAYS_THRESHOLD;
-            boolean expiredByPolicy = daysSinceAccess > Math.min(limitDays, STALE_DAYS_THRESHOLD);
+            int limitDays = ds.getRetentionDays() != null ? ds.getRetentionDays() : props.getStaleDays();
+            boolean expiredByPolicy = daysSinceAccess > Math.min(limitDays, props.getStaleDays());
 
             if (isArchivedOrPendingDelete || expiredByPolicy) {
                 wastedMb += mb;
@@ -50,14 +50,14 @@ public class StorageCostService {
         double totalGb = round4(totalMb / 1024.0);
         double wastedGb = round4(wastedMb / 1024.0);
 
-        double monthlyCost = round2(totalGb * RUB_PER_GB_MONTH);
+        double monthlyCost = round2(totalGb * props.getRubPerGbMonth());
         double annualCost = round2(monthlyCost * 12.0);
-        double potentialMonthlySavings = round2(wastedGb * RUB_PER_GB_MONTH);
+        double potentialMonthlySavings = round2(wastedGb * props.getRubPerGbMonth());
         double potentialAnnualSavings = round2(potentialMonthlySavings * 12.0);
 
-        double monthlyKwh = round4(totalGb * KWH_PER_GB_MONTH);
+        double monthlyKwh = round4(totalGb * props.getKwhPerGbMonth());
         double annualKwh = round4(monthlyKwh * 12.0);
-        double potentialMonthlyKwh = round4(wastedGb * KWH_PER_GB_MONTH);
+        double potentialMonthlyKwh = round4(wastedGb * props.getKwhPerGbMonth());
         double potentialAnnualKwh = round4(potentialMonthlyKwh * 12.0);
 
         return StorageCostReportDto.builder()
