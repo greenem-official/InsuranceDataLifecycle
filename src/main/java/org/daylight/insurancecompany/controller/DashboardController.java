@@ -30,6 +30,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -51,13 +55,45 @@ public class DashboardController {
     public String dashboard(@AuthenticationPrincipal UserDetails principal,
                             @RequestParam(required = false) String q,
                             @RequestParam(required = false) String category,
+                            @RequestParam(required = false) String status,
+                            @RequestParam(required = false) BigDecimal minSize,
+                            @RequestParam(required = false) BigDecimal maxSize,
+                            @RequestParam(required = false) String lastAccessBefore,
                             @RequestParam(defaultValue = "id") String sortBy,
                             @RequestParam(defaultValue = "desc") String dir,
                             Model model) {
         User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
         Long ownerFilterId = (currentUser.getRole() == Role.OWNER) ? currentUser.getId() : null;
 
-        List<Dataset> datasets = datasetRepository.searchDatasets(ownerFilterId, q, category);
+        LifecycleStatus statusFilter = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                statusFilter = LifecycleStatus.valueOf(status.trim());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Неизвестный статус: " + status);
+            }
+        }
+        if (minSize != null && minSize.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Минимальный размер не может быть отрицательным");
+        }
+        if (maxSize != null && maxSize.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Максимальный размер не может быть отрицательным");
+        }
+        if (minSize != null && maxSize != null && minSize.compareTo(maxSize) > 0) {
+            throw new IllegalArgumentException("Минимальный размер больше максимального");
+        }
+        Instant lastAccessInstant = null;
+        if (lastAccessBefore != null && !lastAccessBefore.isBlank()) {
+            try {
+                LocalDate date = LocalDate.parse(lastAccessBefore.trim());
+                lastAccessInstant = date.atTime(LocalTime.MAX).toInstant(ZoneOffset.UTC);
+            } catch (DateTimeParseException e) {
+                throw new IllegalArgumentException("Некорректная дата обращения: " + lastAccessBefore);
+            }
+        }
+
+        List<Dataset> datasets = datasetRepository.searchDatasets(
+                ownerFilterId, q, category, statusFilter, minSize, maxSize, lastAccessInstant);
         List<MetricsHistory> history = currentUser.getRole() == Role.OWNER
                 ? metricsHistoryRepository.findByDataset_Owner_IdOrderByCalculatedAtAsc(currentUser.getId())
                 : metricsHistoryRepository.findAllByOrderByCalculatedAtAsc();
@@ -126,6 +162,10 @@ public class DashboardController {
         model.addAttribute("backups", backups.stream().limit(5).toList());
         model.addAttribute("q", q);
         model.addAttribute("category", category);
+        model.addAttribute("status", statusFilter != null ? statusFilter.name() : null);
+        model.addAttribute("minSize", minSize);
+        model.addAttribute("maxSize", maxSize);
+        model.addAttribute("lastAccessBefore", lastAccessBefore);
         model.addAttribute("sortBy", sortBy);
         model.addAttribute("dir", dir);
         model.addAttribute("retentionRules", retentionRuleRepository.findAll());
@@ -519,7 +559,7 @@ public class DashboardController {
             throw new AccessDeniedException("Экспорт отчёта доступен только аудитору и администратору");
         }
 
-        List<Dataset> datasets = datasetRepository.searchDatasets(null, null, null);
+        List<Dataset> datasets = datasetRepository.searchDatasets(null, null, null, null, null, null, null);
         List<MetricsHistory> history = metricsHistoryRepository.findAllByOrderByCalculatedAtAsc();
 
         Map<Long, MetricsHistory> latestMetrics = new HashMap<>();
