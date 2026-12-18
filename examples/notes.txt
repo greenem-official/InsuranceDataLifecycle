@@ -13,7 +13,7 @@
 Убытки
 15
 
-# insurance_claims_archive
+# clients_crm_export
 Клиентская база CRM
 Клиентская база
 800

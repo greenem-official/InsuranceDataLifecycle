@@ -1,5 +1,6 @@
 package org.daylight.insurancecompany.controller;
 
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.daylight.insurancecompany.documents.AuditLog;
 import org.daylight.insurancecompany.documents.BackupMetadata;
@@ -199,17 +200,21 @@ public class DashboardController {
     }
 
     @PostMapping("/datasets/{id}/delete")
+    @Transactional
     public String deleteDataset(@PathVariable Long id,
                                 @AuthenticationPrincipal UserDetails principal) {
         User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
         if (currentUser.getRole() == Role.ADMIN || currentUser.getRole() == Role.STEWARD) {
-            datasetRepository.deleteById(id);
-            auditLogRepository.save(AuditLog.builder()
-                    .timestamp(Instant.now())
-                    .userId(currentUser.getId())
-                    .action(AuditAction.DELETE)
-                    .details(Map.of("deletedDatasetId", id))
-                    .build());
+            if (datasetRepository.existsById(id)) {
+                metricsHistoryRepository.deleteAllByDatasetId(id);
+                datasetRepository.deleteById(id);
+                auditLogRepository.save(AuditLog.builder()
+                        .timestamp(Instant.now())
+                        .userId(currentUser.getId())
+                        .action(AuditAction.DELETE)
+                        .details(Map.of("deletedDatasetId", id))
+                        .build());
+            }
         }
         return "redirect:/";
     }
@@ -308,6 +313,7 @@ public class DashboardController {
 
     // 3. ADMIN исполняет подтверждённое удаление
     @PostMapping("/datasets/{id}/execute-delete")
+    @Transactional
     public String executeDelete(@PathVariable Long id,
                                 @AuthenticationPrincipal UserDetails principal) {
         User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
@@ -317,6 +323,8 @@ public class DashboardController {
 
         Dataset ds = datasetRepository.findById(id).orElseThrow();
         if (ds.getStatus() == LifecycleStatus.APPROVED_FOR_DELETE) {
+            String datasetName = ds.getName();
+            metricsHistoryRepository.deleteAllByDatasetId(id);
             datasetRepository.delete(ds);
             auditLogRepository.save(AuditLog.builder()
                     .timestamp(Instant.now())
@@ -325,7 +333,7 @@ public class DashboardController {
                     .details(Map.of(
                             "event", "PHYSICAL_DELETE_EXECUTED",
                             "deletedDatasetId", id,
-                            "name", ds.getName()
+                            "name", datasetName
                     ))
                     .build());
         }
