@@ -7,5 +7,10 @@ import java.util.List;
 
 public interface MetricsHistoryRepository extends JpaRepository<MetricsHistory, Long> {
     List<MetricsHistory> findByDataset_IdOrderByCalculatedAtDesc(Long datasetId);
+
+    List<MetricsHistory> findAllByOrderByCalculatedAtAsc();
+
+    List<MetricsHistory> findByDataset_Owner_IdOrderByCalculatedAtAsc(Long ownerId);
+
     void deleteAllByDatasetId(Long datasetId);
 }

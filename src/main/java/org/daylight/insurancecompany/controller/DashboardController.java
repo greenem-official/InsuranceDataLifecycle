@@ -19,6 +19,7 @@ import org.daylight.insurancecompany.service.BackupService;
 import org.daylight.insurancecompany.service.CsvInventoryService;
 import org.daylight.insurancecompany.service.EcologyService;
 import org.daylight.insurancecompany.service.StorageCostService;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
@@ -57,9 +58,10 @@ public class DashboardController {
         Long ownerFilterId = (currentUser.getRole() == Role.OWNER) ? currentUser.getId() : null;
 
         List<Dataset> datasets = datasetRepository.searchDatasets(ownerFilterId, q, category);
-        List<MetricsHistory> history = metricsHistoryRepository.findAll();
+        List<MetricsHistory> history = currentUser.getRole() == Role.OWNER
+                ? metricsHistoryRepository.findByDataset_Owner_IdOrderByCalculatedAtAsc(currentUser.getId())
+                : metricsHistoryRepository.findAllByOrderByCalculatedAtAsc();
 
-        // Последний рассчитанный индекс для каждого набора данных
         Map<Long, Float> latestIndexByDataset = new HashMap<>();
         for (MetricsHistory mh : history) {
             if (mh.getDataset() != null && mh.getIntegralIndex() != null) {
@@ -81,8 +83,13 @@ public class DashboardController {
         }
         datasets = datasets.stream().sorted(comparator).toList();
 
-        List<AuditLog> logs = auditLogRepository.findAllByOrderByTimestampDesc();
-        List<BackupMetadata> backups = backupMetadataRepository.findAllByOrderByCreatedAtDesc();
+        boolean canViewAudit = currentUser.getRole() == Role.AUDITOR || currentUser.getRole() == Role.ADMIN;
+        List<AuditLog> logs = canViewAudit
+                ? auditLogRepository.findAllByOrderByTimestampDesc()
+                : List.of();
+        List<BackupMetadata> backups = currentUser.getRole() == Role.ADMIN
+                ? backupMetadataRepository.findAllByOrderByCreatedAtDesc()
+                : List.of();
         StorageCostReportDto costReport = storageCostService.calculate(datasets);
 
         List<RetentionRule> retentionRules = retentionRuleRepository.findAll();
@@ -114,6 +121,7 @@ public class DashboardController {
         model.addAttribute("datasets", datasets);
         model.addAttribute("latestIndexByDataset", latestIndexByDataset);
         model.addAttribute("history", history);
+        model.addAttribute("canViewAudit", canViewAudit);
         model.addAttribute("logs", logs.stream().limit(15).toList());
         model.addAttribute("backups", backups.stream().limit(5).toList());
         model.addAttribute("q", q);
@@ -143,6 +151,9 @@ public class DashboardController {
                                 @RequestParam(value = "file", required = false) MultipartFile file,
                                 RedirectAttributes redirectAttributes) {
         User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
+        if (currentUser.getRole() != Role.OWNER && currentUser.getRole() != Role.STEWARD) {
+            throw new AccessDeniedException("Недостаточно прав для создания набора данных");
+        }
 
         BigDecimal finalSizeMb = sizeMb;
         Long finalRecordCount = recordCount;
@@ -194,28 +205,17 @@ public class DashboardController {
                                   @AuthenticationPrincipal UserDetails principal,
                                   RedirectAttributes redirectAttributes) {
         User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
+        Dataset dataset = datasetRepository.findById(id).orElseThrow();
+        boolean ownDataset = dataset.getOwner() != null
+                && dataset.getOwner().getId().equals(currentUser.getId());
+        if (currentUser.getRole() == Role.OWNER && !ownDataset) {
+            throw new AccessDeniedException("Можно оценивать только свои наборы данных");
+        }
+        if (currentUser.getRole() != Role.OWNER && currentUser.getRole() != Role.STEWARD) {
+            throw new AccessDeniedException("Недостаточно прав для оценки набора данных");
+        }
         EcologyReportDto report = ecologyService.evaluateAndSave(id, currentUser.getId());
         redirectAttributes.addFlashAttribute("lastReport", report);
-        return "redirect:/";
-    }
-
-    @PostMapping("/datasets/{id}/delete")
-    @Transactional
-    public String deleteDataset(@PathVariable Long id,
-                                @AuthenticationPrincipal UserDetails principal) {
-        User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
-        if (currentUser.getRole() == Role.ADMIN || currentUser.getRole() == Role.STEWARD) {
-            if (datasetRepository.existsById(id)) {
-                metricsHistoryRepository.deleteAllByDatasetId(id);
-                datasetRepository.deleteById(id);
-                auditLogRepository.save(AuditLog.builder()
-                        .timestamp(Instant.now())
-                        .userId(currentUser.getId())
-                        .action(AuditAction.DELETE)
-                        .details(Map.of("deletedDatasetId", id))
-                        .build());
-            }
-        }
         return "redirect:/";
     }
 
@@ -430,10 +430,12 @@ public class DashboardController {
     public org.springframework.http.ResponseEntity<byte[]> exportEcologyReport(
             @AuthenticationPrincipal UserDetails principal) {
         User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
-        Long ownerFilterId = (currentUser.getRole() == Role.OWNER) ? currentUser.getId() : null;
+        if (currentUser.getRole() != Role.AUDITOR && currentUser.getRole() != Role.ADMIN) {
+            throw new AccessDeniedException("Экспорт отчёта доступен только аудитору и администратору");
+        }
 
-        List<Dataset> datasets = datasetRepository.searchDatasets(ownerFilterId, null, null);
-        List<MetricsHistory> history = metricsHistoryRepository.findAll();
+        List<Dataset> datasets = datasetRepository.searchDatasets(null, null, null);
+        List<MetricsHistory> history = metricsHistoryRepository.findAllByOrderByCalculatedAtAsc();
 
         Map<Long, MetricsHistory> latestMetrics = new HashMap<>();
         for (MetricsHistory mh : history) {
