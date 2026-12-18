@@ -139,6 +139,91 @@ public class DashboardController {
         return "login";
     }
 
+    @GetMapping("/datasets/{id}/edit")
+    public String editDatasetPage(@PathVariable Long id,
+                                  @AuthenticationPrincipal UserDetails principal,
+                                  Model model) {
+        User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
+        Dataset dataset = datasetRepository.findById(id).orElseThrow();
+        if (!canEditDataset(currentUser, dataset)) {
+            throw new AccessDeniedException("Недостаточно прав для редактирования набора данных");
+        }
+        long days = dataset.getLastAccessedAt() == null
+                ? 0
+                : Math.max(0, ChronoUnit.DAYS.between(dataset.getLastAccessedAt(), Instant.now()));
+        model.addAttribute("user", currentUser);
+        model.addAttribute("dataset", dataset);
+        model.addAttribute("daysSinceLastAccess", days);
+        return "edit";
+    }
+
+    @PostMapping("/datasets/{id}/edit")
+    public String updateDataset(@PathVariable Long id,
+                                @AuthenticationPrincipal UserDetails principal,
+                                @RequestParam String name,
+                                @RequestParam(required = false) String category,
+                                @RequestParam(required = false) BigDecimal sizeMb,
+                                @RequestParam(required = false) Long recordCount,
+                                @RequestParam(required = false) String checksumMd5,
+                                @RequestParam(required = false) Integer retentionDays,
+                                @RequestParam(defaultValue = "0") int daysSinceLastAccess,
+                                RedirectAttributes redirectAttributes) {
+        User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
+        Dataset dataset = datasetRepository.findById(id).orElseThrow();
+        if (!canEditDataset(currentUser, dataset)) {
+            throw new AccessDeniedException("Недостаточно прав для редактирования набора данных");
+        }
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("Наименование набора не может быть пустым");
+        }
+        if (sizeMb != null && sizeMb.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Размер набора не может быть отрицательным");
+        }
+        if (recordCount != null && recordCount < 0) {
+            throw new IllegalArgumentException("Число записей не может быть отрицательным");
+        }
+        if (retentionDays != null && retentionDays <= 0) {
+            throw new IllegalArgumentException("Срок хранения должен быть положительным");
+        }
+        if (daysSinceLastAccess < 0) {
+            throw new IllegalArgumentException("Число дней без доступа не может быть отрицательным");
+        }
+
+        dataset.setName(name.trim());
+        dataset.setCategory(category == null || category.isBlank() ? null : category.trim());
+        dataset.setSizeMb(sizeMb);
+        dataset.setRecordCount(recordCount);
+        dataset.setChecksumMd5(checksumMd5 == null || checksumMd5.isBlank() ? null : checksumMd5.trim());
+        if (retentionDays != null) {
+            dataset.setRetentionDays(retentionDays);
+        }
+        dataset.setLastAccessedAt(Instant.now().minus(daysSinceLastAccess, ChronoUnit.DAYS));
+        datasetRepository.save(dataset);
+
+        auditLogRepository.save(AuditLog.builder()
+                .timestamp(Instant.now())
+                .userId(currentUser.getId())
+                .action(AuditAction.EDIT)
+                .details(Map.of(
+                        "event", "DATASET_UPDATED",
+                        "datasetId", dataset.getId(),
+                        "name", dataset.getName()
+                ))
+                .build());
+
+        redirectAttributes.addFlashAttribute("statusMessage", "Карточка набора обновлена");
+        return "redirect:/";
+    }
+
+    private boolean canEditDataset(User user, Dataset dataset) {
+        if (user.getRole() == Role.STEWARD) {
+            return true;
+        }
+        return user.getRole() == Role.OWNER
+                && dataset.getOwner() != null
+                && dataset.getOwner().getId().equals(user.getId());
+    }
+
     @PostMapping("/datasets/create")
     public String createDataset(@AuthenticationPrincipal UserDetails principal,
                                 @RequestParam String name,

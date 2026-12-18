@@ -350,6 +350,12 @@
                     <td class="py-3 px-3.5 text-slate-700" th:text="${ds.owner != null ? ds.owner.fullName : '—'}">Иван</td>
                     <td class="py-3 px-3.5">
                         <div class="flex flex-wrap justify-end gap-1.5">
+                            <a th:if="${user.role.name() == 'OWNER' or user.role.name() == 'STEWARD'}"
+                               th:href="@{'/datasets/' + ${ds.id} + '/edit'}"
+                               class="border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2.5 py-1 rounded transition">
+                                Изменить
+                            </a>
+
                             <form th:if="${user.role.name() == 'OWNER' or user.role.name() == 'STEWARD'}"
                                   th:action="@{'/datasets/' + ${ds.id} + '/evaluate'}" method="post">
                                 <button class="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 px-2.5 py-1 rounded font-medium transition">
