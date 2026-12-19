@@ -51,9 +51,10 @@ public class EcologyService {
                 dByHash = (double) (sameHashCount - 1) / sameHashCount;
             }
         }
-        double d = clamp01(csvDuplicateRatio != null
-                ? Math.max(dByHash, csvDuplicateRatio)
-                : dByHash);
+        double duplicateRatio = csvDuplicateRatio != null
+                ? csvDuplicateRatio
+                : (dataset.getDuplicateRowRatio() != null ? dataset.getDuplicateRowRatio() : 0.0);
+        double d = clamp01(Math.max(dByHash, duplicateRatio));
 
         double s = 0.0;
         Instant cutoff = Instant.now().minus(props.getStaleDays(), ChronoUnit.DAYS);
@@ -62,9 +63,10 @@ public class EcologyService {
         }
 
         double qMeta = calculateMissingFieldsRatio(dataset);
-        double q = clamp01(csvMissingRatio != null
-                ? Math.max(qMeta, csvMissingRatio)
-                : qMeta);
+        double missingRatio = csvMissingRatio != null
+                ? csvMissingRatio
+                : (dataset.getMissingFieldRatio() != null ? dataset.getMissingFieldRatio() : 0.0);
+        double q = clamp01(Math.max(qMeta, missingRatio));
 
         var w = props.getWeights();
         double rawIndex = w.getVolume() * (1.0 - v)
@@ -72,6 +74,17 @@ public class EcologyService {
                 + w.getStale() * (1.0 - s)
                 + w.getQuality() * (1.0 - q);
         double integralIndex = clamp01(rawIndex);
+
+        double compressibility = dataset.getCompressibilityRatio() != null
+                ? clamp01(dataset.getCompressibilityRatio()) : 0.0;
+        long daysSinceLastAccess = dataset.getLastAccessedAt() != null
+                ? Math.max(0, ChronoUnit.DAYS.between(dataset.getLastAccessedAt(), Instant.now()))
+                : 0;
+        long ageDays = dataset.getCreatedAt() != null
+                ? Math.max(0, ChronoUnit.DAYS.between(dataset.getCreatedAt(), Instant.now()))
+                : daysSinceLastAccess;
+        boolean expired = dataset.getRetentionDays() != null
+                && daysSinceLastAccess > dataset.getRetentionDays();
 
         metricsHistoryRepository.save(MetricsHistory.builder()
                 .dataset(dataset)
@@ -104,6 +117,10 @@ public class EcologyService {
                 .staleMetric(round4(s))
                 .qualityMetric(round4(q))
                 .integralIndex(round4(integralIndex))
+                .compressibilityMetric(round4(compressibility))
+                .ageDays(ageDays)
+                .daysSinceLastAccess(daysSinceLastAccess)
+                .expired(expired)
                 .recommendations(recommendations)
                 .build();
     }

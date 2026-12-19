@@ -47,6 +47,15 @@ public class Dataset {
     @Column(name = "storage_key", length = 100)
     private String storageKey;
 
+    @Column(name = "duplicate_row_ratio")
+    private Double duplicateRowRatio;
+
+    @Column(name = "missing_field_ratio")
+    private Double missingFieldRatio;
+
+    @Column(name = "compressibility_ratio")
+    private Double compressibilityRatio;
+
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false)

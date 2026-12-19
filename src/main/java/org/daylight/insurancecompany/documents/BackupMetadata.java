@@ -46,5 +46,8 @@ public class BackupMetadata {
         private Integer retentionDays;
         private String ownerEmail;
         private String storageKey;
+        private Double duplicateRowRatio;
+        private Double missingFieldRatio;
+        private Double compressibilityRatio;
     }
 }

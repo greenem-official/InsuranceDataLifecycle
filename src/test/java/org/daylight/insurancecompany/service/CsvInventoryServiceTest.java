@@ -25,6 +25,7 @@ class CsvInventoryServiceTest {
         assertThat(result.getRecordCount()).isEqualTo(3);
         assertThat(result.getDuplicateRowRatio()).isEqualTo(0.3333);
         assertThat(result.getMissingFieldRatio()).isEqualTo(0.3333);
+        assertThat(result.getCompressibilityRatio()).isBetween(0.0, 1.0);
         assertThat(result.getChecksumMd5()).hasSize(32);
         assertThat(result.getSizeMb()).isNotNull();
     }

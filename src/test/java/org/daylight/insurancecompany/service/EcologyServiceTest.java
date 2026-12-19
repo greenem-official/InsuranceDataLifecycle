@@ -64,6 +64,8 @@ class EcologyServiceTest {
         assertThat(report.getStaleMetric()).isEqualTo(0.0);
         assertThat(report.getQualityMetric()).isEqualTo(0.398);
         assertThat(report.getIntegralIndex()).isEqualTo(0.8676);
+        assertThat(report.getCompressibilityMetric()).isEqualTo(0.0);
+        assertThat(report.getDaysSinceLastAccess()).isGreaterThanOrEqualTo(0);
         assertThat(report.getRecommendations())
                 .extracting(EcologyReportDto.RecommendationDto::getAction)
                 .containsExactly("DELETE_DUPLICATES", "FIX_QUALITY");
@@ -94,6 +96,34 @@ class EcologyServiceTest {
         assertThat(report.getRecommendations())
                 .extracting(EcologyReportDto.RecommendationDto::getAction)
                 .contains("ARCHIVE_STALE");
+    }
+
+    @Test
+    void usesStoredCsvMetricsAndDiagnostics() {
+        Dataset dataset = Dataset.builder()
+                .id(5L)
+                .name("Архив убытков")
+                .category("Убытки")
+                .sizeMb(BigDecimal.valueOf(4.43))
+                .recordCount(22400L)
+                .checksumMd5("xyz")
+                .lastAccessedAt(Instant.now().minus(800, ChronoUnit.DAYS))
+                .retentionDays(365)
+                .duplicateRowRatio(0.1071)
+                .missingFieldRatio(0.4045)
+                .compressibilityRatio(0.75)
+                .build();
+        when(datasetRepository.findById(5L)).thenReturn(Optional.of(dataset));
+        when(datasetRepository.findByChecksumMd5("xyz")).thenReturn(List.of(dataset));
+        when(metricsHistoryRepository.save(any(MetricsHistory.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EcologyReportDto report = ecologyService.evaluateAndSave(5L, 10L);
+
+        assertThat(report.getDuplicatesMetric()).isEqualTo(0.1071);
+        assertThat(report.getQualityMetric()).isEqualTo(0.4045);
+        assertThat(report.getCompressibilityMetric()).isEqualTo(0.75);
+        assertThat(report.isExpired()).isTrue();
+        assertThat(report.getDaysSinceLastAccess()).isGreaterThanOrEqualTo(800);
     }
 
     @Test
