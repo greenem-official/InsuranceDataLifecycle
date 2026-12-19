@@ -49,5 +49,7 @@ public class BackupMetadata {
         private Double duplicateRowRatio;
         private Double missingFieldRatio;
         private Double compressibilityRatio;
+        private String sourceType;
+        private String sourceLocation;
     }
 }

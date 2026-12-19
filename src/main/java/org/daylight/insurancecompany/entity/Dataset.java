@@ -56,6 +56,12 @@ public class Dataset {
     @Column(name = "compressibility_ratio")
     private Double compressibilityRatio;
 
+    @Column(name = "source_type", length = 32)
+    private String sourceType;
+
+    @Column(name = "source_location", length = 255)
+    private String sourceLocation;
+
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false)
