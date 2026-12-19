@@ -173,6 +173,8 @@ public class BackupService {
                     .duplicateRowRatio(row.getDuplicateRowRatio())
                     .missingFieldRatio(row.getMissingFieldRatio())
                     .compressibilityRatio(row.getCompressibilityRatio())
+                    .sourceType(row.getSourceType() != null ? row.getSourceType() : "BACKUP")
+                    .sourceLocation(row.getSourceLocation())
                     .status(LifecycleStatus.ACTIVE)
                     .build());
 
@@ -208,6 +210,8 @@ public class BackupService {
         item.setDuplicateRowRatio(d.getDuplicateRowRatio());
         item.setMissingFieldRatio(d.getMissingFieldRatio());
         item.setCompressibilityRatio(d.getCompressibilityRatio());
+        item.setSourceType(d.getSourceType());
+        item.setSourceLocation(d.getSourceLocation());
         return item;
     }
 

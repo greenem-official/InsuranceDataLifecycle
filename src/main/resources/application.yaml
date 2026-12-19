@@ -48,3 +48,9 @@ app:
     backup-dir: data/backups
     import-dir: import
     encryption-key: local-development-key
+  source:
+    db:
+      url: jdbc:postgresql://localhost:5405/insurance_source
+      username: eco_user
+      password: eco_password
+      schema: public

@@ -10,4 +10,6 @@ public interface DatasetRepository extends JpaRepository<Dataset, Long>, JpaSpec
     List<Dataset> findByChecksumMd5(String checksumMd5);
 
     List<Dataset> findByOwner_Id(Long ownerId);
+
+    boolean existsByName(String name);
 }
