@@ -405,6 +405,8 @@ public class DashboardController {
                     .duplicateRowRatio(inventory.getDuplicateRowRatio())
                     .missingFieldRatio(inventory.getMissingFieldRatio())
                     .compressibilityRatio(inventory.getCompressibilityRatio())
+                    .createdAt(file.createdAt())
+                    .updatedAt(file.updatedAt())
                     .build());
             auditLogRepository.save(AuditLog.builder()
                     .timestamp(Instant.now())

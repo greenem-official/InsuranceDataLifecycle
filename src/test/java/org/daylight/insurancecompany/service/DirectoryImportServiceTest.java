@@ -35,6 +35,8 @@ class DirectoryImportServiceTest {
         assertThat(files).hasSize(1);
         assertThat(files.get(0).name()).isEqualTo("policies");
         assertThat(files.get(0).inventory().getRecordCount()).isEqualTo(2);
+        assertThat(files.get(0).createdAt()).isNotNull();
+        assertThat(files.get(0).updatedAt()).isNotNull();
         assertThat(fileStorageService.read(files.get(0).storageKey())).isNotNull();
     }
 }
