@@ -575,6 +575,33 @@
     </section>
 
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 space-y-3 text-xs">
+            <div class="bg-white border border-slate-300 rounded-md shadow-xs p-4">
+                <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Пользователей в системе</div>
+                <div class="mt-1 text-2xl font-bold text-slate-900 tabular-nums" th:text="${userCount}">4</div>
+            </div>
+            <div class="bg-white border border-slate-300 rounded-md shadow-xs p-4">
+                <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Наборов данных в выборке</div>
+                <div class="mt-1 text-2xl font-bold text-slate-900 tabular-nums" th:text="${#lists.size(datasets)}">0</div>
+            </div>
+            <div class="bg-white border border-slate-300 rounded-md shadow-xs p-4">
+                <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Средний индекс экологичности</div>
+                <div class="mt-1 text-2xl font-bold text-slate-900 tabular-nums"
+                     th:text="${averageIndex != null ? #numbers.formatDecimal(averageIndex, 1, 4) : 'нет данных'}">0,0000</div>
+            </div>
+        </div>
+        <div class="lg:col-span-8 bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden flex flex-col">
+            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-300">
+                <h2 class="text-sm font-semibold text-slate-900">Распределение объема данных по категориям</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Суммарный размер наборов в мегабайтах</p>
+            </div>
+            <div class="p-5 relative h-56">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div th:classappend="${canViewAudit ? 'lg:col-span-5' : 'lg:col-span-12'}"
              class="bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden flex flex-col justify-between">
             <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-300">
@@ -622,6 +649,38 @@
                 panel.classList.toggle('hidden', panel.getAttribute('data-tab-panel') !== target);
             });
         });
+    });
+
+    const categoryLabels = /*[[${categoryLabels}]]*/ [];
+    const categoryValues = /*[[${categoryValues}]]*/ [];
+
+    new Chart(document.getElementById('categoryChart'), {
+        type: 'bar',
+        data: {
+            labels: categoryLabels,
+            datasets: [{
+                label: 'Объем, МБ',
+                data: categoryValues,
+                backgroundColor: '#0F766E',
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { font: { size: 11 } }
+                },
+                y: {
+                    beginAtZero: true,
+                    grid: { color: '#CBD5E1' },
+                    ticks: { font: { size: 11 } }
+                }
+            }
+        }
     });
 
     const historyData = /*[[${history}]]*/ [];

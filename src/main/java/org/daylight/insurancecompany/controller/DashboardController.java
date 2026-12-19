@@ -150,6 +150,38 @@ public class DashboardController {
             }
         }
 
+        Double averageIndex = null;
+        if (!datasets.isEmpty()) {
+            double sum = 0;
+            int counted = 0;
+            for (Dataset ds : datasets) {
+                Float index = latestIndexByDataset.get(ds.getId());
+                if (index != null) {
+                    sum += index;
+                    counted++;
+                }
+            }
+            if (counted > 0) {
+                averageIndex = Math.round(sum / counted * 10000.0) / 10000.0;
+            }
+        }
+        Map<String, BigDecimal> volumeByCategory = new LinkedHashMap<>();
+        for (Dataset ds : datasets) {
+            String categoryName = ds.getCategory() != null && !ds.getCategory().isBlank()
+                    ? ds.getCategory().trim()
+                    : "Без категории";
+            BigDecimal size = ds.getSizeMb() != null ? ds.getSizeMb() : BigDecimal.ZERO;
+            volumeByCategory.merge(categoryName, size, BigDecimal::add);
+        }
+        List<String> categoryLabels = new ArrayList<>(volumeByCategory.keySet());
+        List<Double> categoryValues = volumeByCategory.values().stream()
+                .map(v -> Math.round(v.doubleValue() * 100.0) / 100.0)
+                .toList();
+
+        model.addAttribute("userCount", userRepository.count());
+        model.addAttribute("averageIndex", averageIndex);
+        model.addAttribute("categoryLabels", categoryLabels);
+        model.addAttribute("categoryValues", categoryValues);
         model.addAttribute("retentionRules", retentionRules);
         model.addAttribute("expiredDatasetIds", expiredDatasetIds);
         if (currentUser.getRole() == Role.ADMIN) {
