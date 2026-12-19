@@ -12,9 +12,11 @@ public class EcologyReportDto {
     private String datasetName;
 
     private double volumeMetric;
+    private double redundancyMetric;
+    private double relevanceMetric;
+    private double qualityMetric;
     private double duplicatesMetric;
     private double staleMetric;
-    private double qualityMetric;
 
     private double integralIndex;
 
@@ -28,6 +30,10 @@ public class EcologyReportDto {
     private double anomalyMetric;
     private double versionMetric;
     private double derivedCopiesMetric;
+    private double staleShareMetric;
+    private double expiredShareMetric;
+    private double avgRecordAgeDays;
+    private long maxRecordAgeDays;
 
     private List<RecommendationDto> recommendations;
 

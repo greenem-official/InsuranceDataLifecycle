@@ -23,6 +23,20 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class EcologyService {
+    private static final double R_DUP_ROWS = 0.35;
+    private static final double R_DUP_HASH = 0.25;
+    private static final double R_COMPRESS = 0.20;
+    private static final double R_VERSION = 0.20;
+
+    private static final double A_STALE = 0.30;
+    private static final double A_EXPIRED = 0.25;
+    private static final double A_AGE_AVG = 0.25;
+    private static final double A_AGE_MAX = 0.20;
+
+    private static final double Q_MISSING = 0.40;
+    private static final double Q_DOMAIN = 0.30;
+    private static final double Q_ANOMALY = 0.30;
+
     private final DatasetRepository datasetRepository;
     private final MetricsHistoryRepository metricsHistoryRepository;
     private final AuditLogRepository auditLogRepository;
@@ -41,6 +55,7 @@ public class EcologyService {
         Dataset dataset = datasetRepository.findById(datasetId)
                 .orElseThrow(() -> new IllegalArgumentException("Набор данных не найден: " + datasetId));
 
+        Instant now = Instant.now();
         double sizeMb = dataset.getSizeMb() != null ? dataset.getSizeMb().doubleValue() : 0.0;
         double v = clamp01(sizeMb / props.getMaxSizeMb());
 
@@ -51,59 +66,66 @@ public class EcologyService {
                 dByHash = (double) (sameHashCount - 1) / sameHashCount;
             }
         }
-        double duplicateRatio = csvDuplicateRatio != null
+        double duplicateRows = csvDuplicateRatio != null
                 ? csvDuplicateRatio
                 : (dataset.getDuplicateRowRatio() != null ? dataset.getDuplicateRowRatio() : 0.0);
-        double d = clamp01(Math.max(dByHash, duplicateRatio));
-
-        double s = 0.0;
-        Instant cutoff = Instant.now().minus(props.getStaleDays(), ChronoUnit.DAYS);
-        if (dataset.getLastAccessedAt() == null || dataset.getLastAccessedAt().isBefore(cutoff)) {
-            s = 1.0;
-        }
-
-        double qMeta = calculateMissingFieldsRatio(dataset);
-        double missingRatio = csvMissingRatio != null
-                ? csvMissingRatio
-                : (dataset.getMissingFieldRatio() != null ? dataset.getMissingFieldRatio() : 0.0);
-        double q = clamp01(Math.max(qMeta, missingRatio));
-
-        var w = props.getWeights();
-        double rawIndex = w.getVolume() * (1.0 - v)
-                + w.getDuplicates() * (1.0 - d)
-                + w.getStale() * (1.0 - s)
-                + w.getQuality() * (1.0 - q);
-        double integralIndex = clamp01(rawIndex);
+        duplicateRows = clamp01(duplicateRows);
 
         double compressibility = dataset.getCompressibilityRatio() != null
                 ? clamp01(dataset.getCompressibilityRatio()) : 0.0;
-        double domainViolation = dataset.getDomainViolationRatio() != null
+        double version = dataset.getVersionRowRatio() != null
+                ? clamp01(dataset.getVersionRowRatio()) : 0.0;
+
+        long daysSinceLastAccess = dataset.getLastAccessedAt() != null
+                ? Math.max(0, ChronoUnit.DAYS.between(dataset.getLastAccessedAt(), now))
+                : 0;
+        boolean staleFlag = dataset.getLastAccessedAt() == null
+                || dataset.getLastAccessedAt().isBefore(now.minus(props.getStaleDays(), ChronoUnit.DAYS));
+        boolean expiredFlag = dataset.getRetentionDays() != null
+                && daysSinceLastAccess > dataset.getRetentionDays();
+        long ageDays = dataset.getCreatedAt() != null
+                ? Math.max(0, ChronoUnit.DAYS.between(dataset.getCreatedAt(), now))
+                : daysSinceLastAccess;
+
+        double staleShare = dataset.getStaleRecordRatio() != null
+                ? clamp01(dataset.getStaleRecordRatio()) : (staleFlag ? 1.0 : 0.0);
+        double expiredShare = dataset.getExpiredRecordRatio() != null
+                ? clamp01(dataset.getExpiredRecordRatio()) : (expiredFlag ? 1.0 : 0.0);
+        double avgRecordAge = dataset.getRecordAgeAvgDays() != null
+                ? Math.max(0.0, dataset.getRecordAgeAvgDays()) : (double) ageDays;
+        double maxRecordAge = dataset.getRecordAgeMaxDays() != null
+                ? Math.max(0L, dataset.getRecordAgeMaxDays()) : (double) ageDays;
+        double ageLimit = dataset.getRetentionDays() != null && dataset.getRetentionDays() > 0
+                ? dataset.getRetentionDays() : 1825.0;
+        double avgAgeNorm = clamp01(avgRecordAge / ageLimit);
+        double maxAgeNorm = clamp01(maxRecordAge / ageLimit);
+
+        double qMeta = calculateMissingFieldsRatio(dataset);
+        double missingRaw = csvMissingRatio != null
+                ? csvMissingRatio
+                : (dataset.getMissingFieldRatio() != null ? dataset.getMissingFieldRatio() : 0.0);
+        double missing = clamp01(Math.max(qMeta, missingRaw));
+        double domain = dataset.getDomainViolationRatio() != null
                 ? clamp01(dataset.getDomainViolationRatio()) : 0.0;
         double anomaly = dataset.getAnomalyRatio() != null
                 ? clamp01(dataset.getAnomalyRatio()) : 0.0;
-        double version = dataset.getVersionRowRatio() != null
-                ? clamp01(dataset.getVersionRowRatio()) : 0.0;
-        long daysSinceLastAccess = dataset.getLastAccessedAt() != null
-                ? Math.max(0, ChronoUnit.DAYS.between(dataset.getLastAccessedAt(), Instant.now()))
-                : 0;
-        long ageDays = dataset.getCreatedAt() != null
-                ? Math.max(0, ChronoUnit.DAYS.between(dataset.getCreatedAt(), Instant.now()))
-                : daysSinceLastAccess;
-        boolean expired = dataset.getRetentionDays() != null
-                && daysSinceLastAccess > dataset.getRetentionDays();
+
+        Components components = new Components(v, duplicateRows, dByHash, compressibility, version,
+                staleShare, expiredShare, avgAgeNorm, maxAgeNorm, missing, domain, anomaly);
+        double integralIndex = index(components, props.getWeights());
 
         metricsHistoryRepository.save(MetricsHistory.builder()
                 .dataset(dataset)
                 .integralIndex((float) integralIndex)
-                .calculatedAt(Instant.now())
+                .calculatedAt(now)
                 .build());
 
         List<EcologyReportDto.RecommendationDto> recommendations =
-                buildRecommendations(dataset, sizeMb, v, d, s, q, integralIndex);
+                buildRecommendations(dataset, sizeMb, components, integralIndex);
 
         if (actorUserId != null) {
             auditLogRepository.save(AuditLog.builder()
-                    .timestamp(Instant.now())
+                    .timestamp(now)
                     .userId(actorUserId)
                     .action(AuditAction.EDIT)
                     .details(Map.of(
@@ -119,21 +141,48 @@ public class EcologyService {
                 .datasetId(dataset.getId())
                 .datasetName(dataset.getName())
                 .volumeMetric(round4(v))
-                .duplicatesMetric(round4(d))
-                .staleMetric(round4(s))
-                .qualityMetric(round4(q))
+                .redundancyMetric(round4(redundancy(components)))
+                .relevanceMetric(round4(relevance(components)))
+                .qualityMetric(round4(quality(components)))
+                .duplicatesMetric(round4(Math.max(duplicateRows, dByHash)))
+                .staleMetric(round4(staleShare))
                 .integralIndex(round4(integralIndex))
                 .compressibilityMetric(round4(compressibility))
                 .ageDays(ageDays)
                 .daysSinceLastAccess(daysSinceLastAccess)
-                .expired(expired)
-                .mandatoryFieldMetric(round4(missingRatio))
-                .domainViolationMetric(round4(domainViolation))
+                .expired(expiredFlag)
+                .mandatoryFieldMetric(round4(missingRaw))
+                .domainViolationMetric(round4(domain))
                 .anomalyMetric(round4(anomaly))
                 .versionMetric(round4(version))
                 .derivedCopiesMetric(round4(dByHash))
+                .staleShareMetric(round4(staleShare))
+                .expiredShareMetric(round4(expiredShare))
+                .avgRecordAgeDays(round1(avgRecordAge))
+                .maxRecordAgeDays(Math.round(maxRecordAge))
                 .recommendations(recommendations)
                 .build();
+    }
+
+    private double redundancy(Components m) {
+        return clamp01(R_DUP_ROWS * m.dupRows() + R_DUP_HASH * m.dupHash()
+                + R_COMPRESS * m.compressibility() + R_VERSION * m.version());
+    }
+
+    private double relevance(Components m) {
+        return clamp01(A_STALE * m.staleShare() + A_EXPIRED * m.expiredShare()
+                + A_AGE_AVG * m.avgAgeNorm() + A_AGE_MAX * m.maxAgeNorm());
+    }
+
+    private double quality(Components m) {
+        return clamp01(Q_MISSING * m.missing() + Q_DOMAIN * m.domain() + Q_ANOMALY * m.anomaly());
+    }
+
+    private double index(Components m, EcologyProperties.Weights w) {
+        return clamp01(w.getVolume() * (1.0 - m.v())
+                + w.getDuplicates() * (1.0 - redundancy(m))
+                + w.getStale() * (1.0 - relevance(m))
+                + w.getQuality() * (1.0 - quality(m)));
     }
 
     private double calculateMissingFieldsRatio(Dataset dataset) {
@@ -149,18 +198,14 @@ public class EcologyService {
     }
 
     private List<EcologyReportDto.RecommendationDto> buildRecommendations(
-            Dataset dataset, double sizeMb, double v, double d, double s, double q, double currentIndex) {
+            Dataset dataset, double sizeMb, Components current, double currentIndex) {
         List<EcologyReportDto.RecommendationDto> list = new ArrayList<>();
-        var w = props.getWeights();
+        EcologyProperties.Weights w = props.getWeights();
 
-        if (d > 0.0) {
-            double freedMb = round2(sizeMb * d);
-            double newV = clamp01((sizeMb - freedMb) / props.getMaxSizeMb());
-            double projected = clamp01(w.getVolume() * (1.0 - newV)
-                    + w.getDuplicates() * 1.0
-                    + w.getStale() * (1.0 - s)
-                    + w.getQuality() * (1.0 - q));
-
+        double duplicates = Math.max(current.dupRows(), current.dupHash());
+        if (duplicates > 0.0) {
+            double freedMb = round2(sizeMb * duplicates);
+            double projected = index(current.withDuplicatesRemoved(), w);
             list.add(EcologyReportDto.RecommendationDto.builder()
                     .action("DELETE_DUPLICATES")
                     .description("Удалить дубликаты набора «" + dataset.getName() + "» — освободить " + freedMb + " МБ")
@@ -169,30 +214,24 @@ public class EcologyService {
                     .build());
         }
 
-        if (s > 0.0) {
-            double freedMb = round2(sizeMb * s);
-            double projected = clamp01(w.getVolume() * (1.0 - v)
-                    + w.getDuplicates() * (1.0 - d)
-                    + w.getStale() * 1.0
-                    + w.getQuality() * (1.0 - q));
-
+        if (current.staleShare() > 0.0 || current.expiredShare() > 0.0) {
+            double projected = index(current.withRelevanceRemoved(), w);
             list.add(EcologyReportDto.RecommendationDto.builder()
                     .action("ARCHIVE_STALE")
-                    .description("Архивировать неиспользуемые данные («" + dataset.getName() + "») — освободить " + freedMb + " МБ")
-                    .freedMb(freedMb)
+                    .description("Архивировать неиспользуемые данные («" + dataset.getName() + "») — освободить " + round2(sizeMb) + " МБ")
+                    .freedMb(round2(sizeMb))
                     .projectedIndex(round4(Math.max(currentIndex, projected)))
                     .build());
         }
 
-        if (q > 0.0) {
-            double projected = clamp01(w.getVolume() * (1.0 - v)
-                    + w.getDuplicates() * (1.0 - d)
-                    + w.getStale() * (1.0 - s)
-                    + w.getQuality() * 1.0);
-
+        if (current.missing() > 0.0 || current.domain() > 0.0 || current.anomaly() > 0.0) {
+            double projected = index(current.withQualityFixed(), w);
+            String description = current.domain() > 0.0 || current.anomaly() > 0.0
+                    ? "Устранить пропуски, нарушения правил и аномалии для набора «" + dataset.getName() + "»"
+                    : "Заполнить недостающие метаданные и обязательные поля для «" + dataset.getName() + "»";
             list.add(EcologyReportDto.RecommendationDto.builder()
                     .action("FIX_QUALITY")
-                    .description("Заполнить недостающие метаданные и обязательные поля для «" + dataset.getName() + "»")
+                    .description(description)
                     .freedMb(0.0)
                     .projectedIndex(round4(Math.max(currentIndex, projected)))
                     .build());
@@ -205,11 +244,35 @@ public class EcologyService {
         return Math.max(0.0, Math.min(1.0, value));
     }
 
+    private double round1(double value) {
+        return Math.round(value * 10.0) / 10.0;
+    }
+
     private double round2(double value) {
         return Math.round(value * 100.0) / 100.0;
     }
 
     private double round4(double value) {
         return Math.round(value * 10000.0) / 10000.0;
+    }
+
+    private record Components(double v, double dupRows, double dupHash, double compressibility,
+                              double version, double staleShare, double expiredShare,
+                              double avgAgeNorm, double maxAgeNorm, double missing, double domain,
+                              double anomaly) {
+        Components withDuplicatesRemoved() {
+            return new Components(v, 0.0, 0.0, compressibility, version, staleShare,
+                    expiredShare, avgAgeNorm, maxAgeNorm, missing, domain, anomaly);
+        }
+
+        Components withRelevanceRemoved() {
+            return new Components(v, dupRows, dupHash, compressibility, version,
+                    0.0, 0.0, 0.0, 0.0, missing, domain, anomaly);
+        }
+
+        Components withQualityFixed() {
+            return new Components(v, dupRows, dupHash, compressibility, version, staleShare,
+                    expiredShare, avgAgeNorm, maxAgeNorm, 0.0, 0.0, 0.0);
+        }
     }
 }

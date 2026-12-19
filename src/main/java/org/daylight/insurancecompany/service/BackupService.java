@@ -176,6 +176,10 @@ public class BackupService {
                     .domainViolationRatio(row.getDomainViolationRatio())
                     .anomalyRatio(row.getAnomalyRatio())
                     .versionRowRatio(row.getVersionRowRatio())
+                    .recordAgeAvgDays(row.getRecordAgeAvgDays())
+                    .recordAgeMaxDays(row.getRecordAgeMaxDays())
+                    .staleRecordRatio(row.getStaleRecordRatio())
+                    .expiredRecordRatio(row.getExpiredRecordRatio())
                     .department(row.getDepartment())
                     .sourceType(row.getSourceType() != null ? row.getSourceType() : "BACKUP")
                     .sourceLocation(row.getSourceLocation())
@@ -217,6 +221,10 @@ public class BackupService {
         item.setDomainViolationRatio(d.getDomainViolationRatio());
         item.setAnomalyRatio(d.getAnomalyRatio());
         item.setVersionRowRatio(d.getVersionRowRatio());
+        item.setRecordAgeAvgDays(d.getRecordAgeAvgDays());
+        item.setRecordAgeMaxDays(d.getRecordAgeMaxDays());
+        item.setStaleRecordRatio(d.getStaleRecordRatio());
+        item.setExpiredRecordRatio(d.getExpiredRecordRatio());
         item.setDepartment(d.getDepartment());
         item.setSourceType(d.getSourceType());
         item.setSourceLocation(d.getSourceLocation());

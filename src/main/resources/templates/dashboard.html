@@ -158,27 +158,31 @@
                 <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.volumeMetric}">0.0</div>
             </div>
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
-                <div class="text-slate-500 font-medium">Дублирование (D)</div>
-                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.duplicatesMetric}">0.0</div>
+                <div class="text-slate-500 font-medium">Избыточность (R)</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.redundancyMetric}">0.0</div>
             </div>
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
-                <div class="text-slate-500 font-medium">Неактуальность (S)</div>
-                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.staleMetric}">0.0</div>
+                <div class="text-slate-500 font-medium">Актуальность (A)</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.relevanceMetric}">0.0</div>
             </div>
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
-                <div class="text-slate-500 font-medium">Дефекты качества (Q)</div>
+                <div class="text-slate-500 font-medium">Качество (Q)</div>
                 <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.qualityMetric}">0.0</div>
             </div>
         </div>
 
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 text-xs">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 pt-4 text-xs">
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
                 <div class="text-slate-500 font-medium">Сжимаемость</div>
                 <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.compressibilityMetric}">0.0</div>
             </div>
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
-                <div class="text-slate-500 font-medium">Возраст набора, дней</div>
-                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.ageDays}">0</div>
+                <div class="text-slate-500 font-medium">Средний возраст записей, дней</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.avgRecordAgeDays}">0.0</div>
+            </div>
+            <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
+                <div class="text-slate-500 font-medium">Максимальный возраст записей, дней</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.maxRecordAgeDays}">0</div>
             </div>
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
                 <div class="text-slate-500 font-medium">Дней без обращения</div>
@@ -726,11 +730,11 @@
 
         <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 p-5 text-xs">
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
-                <div class="text-slate-500 font-medium">Средний возраст набора, дней</div>
+                <div class="text-slate-500 font-medium">Средний возраст данных, дней</div>
                 <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${avgAgeDays}">0.0</div>
             </div>
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
-                <div class="text-slate-500 font-medium">Максимальный возраст, дней</div>
+                <div class="text-slate-500 font-medium">Максимальный возраст данных, дней</div>
                 <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${maxAgeDays}">0</div>
             </div>
             <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
