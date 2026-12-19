@@ -54,3 +54,8 @@ app:
       username: eco_user
       password: eco_password
       schema: public
+    api:
+      base-url: http://localhost:5410
+      datasets-path: /api/datasets.json
+      connect-timeout-ms: 3000
+      read-timeout-ms: 5000

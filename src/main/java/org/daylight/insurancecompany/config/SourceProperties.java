@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 public class SourceProperties {
 
     private Db db = new Db();
+    private Api api = new Api();
 
     @Getter
     @Setter
@@ -20,5 +21,14 @@ public class SourceProperties {
         private String username = "eco_user";
         private String password = "eco_password";
         private String schema = "public";
+    }
+
+    @Getter
+    @Setter
+    public static class Api {
+        private String baseUrl = "http://localhost:5410";
+        private String datasetsPath = "/api/datasets.json";
+        private int connectTimeoutMs = 3000;
+        private int readTimeoutMs = 5000;
     }
 }
