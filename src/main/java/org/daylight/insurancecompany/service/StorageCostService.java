@@ -37,7 +37,7 @@ public class StorageCostService {
 
             long daysSinceAccess = ds.getLastAccessedAt() != null
                     ? ChronoUnit.DAYS.between(ds.getLastAccessedAt(), now)
-                    : 0L;
+                    : Long.MAX_VALUE;
 
             int limitDays = ds.getRetentionDays() != null ? ds.getRetentionDays() : props.getStaleDays();
             boolean expiredByPolicy = daysSinceAccess > Math.min(limitDays, props.getStaleDays());
