@@ -49,6 +49,10 @@ public class BackupMetadata {
         private Double duplicateRowRatio;
         private Double missingFieldRatio;
         private Double compressibilityRatio;
+        private Double domainViolationRatio;
+        private Double anomalyRatio;
+        private Double versionRowRatio;
+        private String department;
         private String sourceType;
         private String sourceLocation;
     }

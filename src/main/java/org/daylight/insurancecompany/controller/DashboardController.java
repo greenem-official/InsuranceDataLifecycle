@@ -2,6 +2,7 @@ package org.daylight.insurancecompany.controller;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.daylight.insurancecompany.config.EcologyProperties;
 import org.daylight.insurancecompany.documents.AuditLog;
 import org.daylight.insurancecompany.documents.BackupMetadata;
 import org.daylight.insurancecompany.dto.*;
@@ -37,7 +38,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -51,6 +54,7 @@ public class DashboardController {
     private final AuditLogRepository auditLogRepository;
     private final BackupMetadataRepository backupMetadataRepository;
     private final EcologyService ecologyService;
+    private final EcologyProperties ecologyProperties;
     private final CsvInventoryService csvInventoryService;
     private final RetentionRuleRepository retentionRuleRepository;
     private final BackupService backupService;
@@ -184,6 +188,100 @@ public class DashboardController {
                 .map(v -> Math.round(v.doubleValue() * 100.0) / 100.0)
                 .toList();
 
+        BigDecimal totalVolume = BigDecimal.ZERO;
+        double staleVolume = 0.0;
+        double expiredVolume = 0.0;
+        long ageSum = 0;
+        long ageCount = 0;
+        long maxAgeDays = 0;
+        Map<String, BigDecimal> volumeByDepartment = new LinkedHashMap<>();
+        Map<String, BigDecimal> volumeBySourceType = new LinkedHashMap<>();
+        Map<LocalDate, BigDecimal> addedByDate = new TreeMap<>();
+        Map<String, List<Dataset>> byChecksum = new HashMap<>();
+        Instant staleCutoff = now.minus(ecologyProperties.getStaleDays(), ChronoUnit.DAYS);
+        for (Dataset ds : datasets) {
+            BigDecimal size = ds.getSizeMb() != null ? ds.getSizeMb() : BigDecimal.ZERO;
+            totalVolume = totalVolume.add(size);
+            if (ds.getLastAccessedAt() == null || ds.getLastAccessedAt().isBefore(staleCutoff)) {
+                staleVolume += size.doubleValue();
+            }
+            if (expiredDatasetIds.contains(ds.getId())) {
+                expiredVolume += size.doubleValue();
+            }
+            String department = ds.getDepartment() != null && !ds.getDepartment().isBlank()
+                    ? ds.getDepartment().trim() : "Не указано";
+            volumeByDepartment.merge(department, size, BigDecimal::add);
+            String sourceType = ds.getSourceType() != null && !ds.getSourceType().isBlank()
+                    ? ds.getSourceType().trim() : "Не указан";
+            volumeBySourceType.merge(sourceType, size, BigDecimal::add);
+            Instant createdAt = ds.getCreatedAt() != null ? ds.getCreatedAt() : now;
+            LocalDate createdDate = createdAt.atZone(ZoneId.systemDefault()).toLocalDate();
+            addedByDate.merge(createdDate, size, BigDecimal::add);
+            long age = ds.getCreatedAt() != null
+                    ? Math.max(0, ChronoUnit.DAYS.between(ds.getCreatedAt(), now))
+                    : (ds.getLastAccessedAt() != null
+                            ? Math.max(0, ChronoUnit.DAYS.between(ds.getLastAccessedAt(), now)) : 0);
+            ageSum += age;
+            ageCount++;
+            if (age > maxAgeDays) {
+                maxAgeDays = age;
+            }
+            if (ds.getChecksumMd5() != null && !ds.getChecksumMd5().isBlank()) {
+                byChecksum.computeIfAbsent(ds.getChecksumMd5(), k -> new ArrayList<>()).add(ds);
+            }
+        }
+        double derivedVolume = 0.0;
+        for (List<Dataset> group : byChecksum.values()) {
+            if (group.size() > 1) {
+                double groupVolume = 0.0;
+                for (Dataset ds : group) {
+                    groupVolume += ds.getSizeMb() != null ? ds.getSizeMb().doubleValue() : 0.0;
+                }
+                derivedVolume += groupVolume * (group.size() - 1) / group.size();
+            }
+        }
+        double totalVolumeMb = totalVolume.doubleValue();
+        double avgAgeDays = ageCount > 0 ? Math.round((double) ageSum / ageCount * 10.0) / 10.0 : 0.0;
+        double staleSharePercent = totalVolumeMb > 0 ? round2(staleVolume / totalVolumeMb * 100.0) : 0.0;
+        double expiredSharePercent = totalVolumeMb > 0 ? round2(expiredVolume / totalVolumeMb * 100.0) : 0.0;
+        double derivedSharePercent = totalVolumeMb > 0 ? round2(derivedVolume / totalVolumeMb * 100.0) : 0.0;
+        double primaryFilesMb = fileStorageService.getDataDirSizeMb();
+        double backupFilesMb = fileStorageService.getBackupDirSizeMb();
+        double backupSharePercent = (primaryFilesMb + backupFilesMb) > 0
+                ? round2(backupFilesMb / (primaryFilesMb + backupFilesMb) * 100.0) : 0.0;
+        List<String> departmentLabels = new ArrayList<>(volumeByDepartment.keySet());
+        List<Double> departmentValues = volumeByDepartment.values().stream()
+                .map(v -> round2(v.doubleValue()))
+                .toList();
+        List<String> sourceTypeLabels = new ArrayList<>(volumeBySourceType.keySet());
+        List<Double> sourceTypeValues = volumeBySourceType.values().stream()
+                .map(v -> round2(v.doubleValue()))
+                .toList();
+        List<String> volumeDynamicsLabels = new ArrayList<>();
+        List<Double> volumeDynamicsValues = new ArrayList<>();
+        BigDecimal cumulative = BigDecimal.ZERO;
+        DateTimeFormatter volumeDateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+        for (Map.Entry<LocalDate, BigDecimal> entry : addedByDate.entrySet()) {
+            cumulative = cumulative.add(entry.getValue());
+            volumeDynamicsLabels.add(entry.getKey().format(volumeDateFormat));
+            volumeDynamicsValues.add(round2(cumulative.doubleValue()));
+        }
+
+        model.addAttribute("avgAgeDays", avgAgeDays);
+        model.addAttribute("maxAgeDays", maxAgeDays);
+        model.addAttribute("staleSharePercent", staleSharePercent);
+        model.addAttribute("expiredSharePercent", expiredSharePercent);
+        model.addAttribute("derivedSharePercent", derivedSharePercent);
+        model.addAttribute("backupSharePercent", backupSharePercent);
+        model.addAttribute("backupFilesMb", round2(backupFilesMb));
+        model.addAttribute("primaryFilesMb", round2(primaryFilesMb));
+        model.addAttribute("departmentLabels", departmentLabels);
+        model.addAttribute("departmentValues", departmentValues);
+        model.addAttribute("sourceTypeLabels", sourceTypeLabels);
+        model.addAttribute("sourceTypeValues", sourceTypeValues);
+        model.addAttribute("volumeDynamicsLabels", volumeDynamicsLabels);
+        model.addAttribute("volumeDynamicsValues", volumeDynamicsValues);
+
         model.addAttribute("userCount", userRepository.count());
         model.addAttribute("averageIndex", averageIndex);
         model.addAttribute("categoryLabels", categoryLabels);
@@ -247,6 +345,7 @@ public class DashboardController {
                                 @AuthenticationPrincipal UserDetails principal,
                                 @RequestParam String name,
                                 @RequestParam(required = false) String category,
+                                @RequestParam(required = false) String department,
                                 @RequestParam(required = false) BigDecimal sizeMb,
                                 @RequestParam(required = false) Long recordCount,
                                 @RequestParam(required = false) String checksumMd5,
@@ -276,6 +375,9 @@ public class DashboardController {
 
         dataset.setName(name.trim());
         dataset.setCategory(category == null || category.isBlank() ? null : category.trim());
+        if (department != null) {
+            dataset.setDepartment(normalizeText(department, 100));
+        }
         dataset.setSizeMb(sizeMb);
         dataset.setRecordCount(recordCount);
         dataset.setChecksumMd5(checksumMd5 == null || checksumMd5.isBlank() ? null : checksumMd5.trim());
@@ -313,6 +415,7 @@ public class DashboardController {
     public String createDataset(@AuthenticationPrincipal UserDetails principal,
                                 @RequestParam String name,
                                 @RequestParam(required = false) String category,
+                                @RequestParam(required = false) String department,
                                 @RequestParam(required = false) BigDecimal sizeMb,
                                 @RequestParam(required = false) Long recordCount,
                                 @RequestParam(required = false) String checksumMd5,
@@ -332,6 +435,9 @@ public class DashboardController {
         Double csvDupRatio = null;
         Double csvMissRatio = null;
         Double csvCompressibility = null;
+        Double csvDomainViolation = null;
+        Double csvAnomaly = null;
+        Double csvVersion = null;
 
         if (file != null && !file.isEmpty()) {
             CsvInventoryResult inv = csvInventoryService.analyze(file);
@@ -343,6 +449,9 @@ public class DashboardController {
             csvDupRatio = inv.getDuplicateRowRatio();
             csvMissRatio = inv.getMissingFieldRatio();
             csvCompressibility = inv.getCompressibilityRatio();
+            csvDomainViolation = inv.getDomainViolationRatio();
+            csvAnomaly = inv.getAnomalyRatio();
+            csvVersion = inv.getVersionRowRatio();
             storageKey = fileStorageService.store(file);
         }
 
@@ -350,6 +459,7 @@ public class DashboardController {
                 .owner(currentUser)
                 .name(name)
                 .category(category)
+                .department(normalizeText(department, 100))
                 .sizeMb(finalSizeMb)
                 .recordCount(finalRecordCount)
                 .checksumMd5(finalMd5)
@@ -359,6 +469,9 @@ public class DashboardController {
                 .duplicateRowRatio(csvDupRatio)
                 .missingFieldRatio(csvMissRatio)
                 .compressibilityRatio(csvCompressibility)
+                .domainViolationRatio(csvDomainViolation)
+                .anomalyRatio(csvAnomaly)
+                .versionRowRatio(csvVersion)
                 .sourceType(file != null && !file.isEmpty() ? "UPLOAD" : "MANUAL")
                 .sourceLocation(storageKey)
                 .build());
@@ -414,6 +527,9 @@ public class DashboardController {
                     .duplicateRowRatio(inventory.getDuplicateRowRatio())
                     .missingFieldRatio(inventory.getMissingFieldRatio())
                     .compressibilityRatio(inventory.getCompressibilityRatio())
+                    .domainViolationRatio(inventory.getDomainViolationRatio())
+                    .anomalyRatio(inventory.getAnomalyRatio())
+                    .versionRowRatio(inventory.getVersionRowRatio())
                     .createdAt(file.createdAt())
                     .updatedAt(file.updatedAt())
                     .sourceType("DIRECTORY")
@@ -829,6 +945,18 @@ public class DashboardController {
                 .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"insurance_ecology_report.csv\"")
                 .body(bytes);
+    }
+
+    private String normalizeText(String value, int maxLength) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.length() > maxLength ? trimmed.substring(0, maxLength) : trimmed;
+    }
+
+    private double round2(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private String escapeCsv(String val) {
