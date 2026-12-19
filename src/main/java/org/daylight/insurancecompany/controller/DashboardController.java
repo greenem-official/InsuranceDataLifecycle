@@ -324,6 +324,7 @@ public class DashboardController {
         String storageKey = null;
         Double csvDupRatio = null;
         Double csvMissRatio = null;
+        Double csvCompressibility = null;
 
         if (file != null && !file.isEmpty()) {
             CsvInventoryResult inv = csvInventoryService.analyze(file);
@@ -334,6 +335,7 @@ public class DashboardController {
             }
             csvDupRatio = inv.getDuplicateRowRatio();
             csvMissRatio = inv.getMissingFieldRatio();
+            csvCompressibility = inv.getCompressibilityRatio();
             storageKey = fileStorageService.store(file);
         }
 
@@ -347,6 +349,9 @@ public class DashboardController {
                 .lastAccessedAt(Instant.now().minus(daysSinceLastAccess, ChronoUnit.DAYS))
                 .retentionDays(retentionDays)
                 .storageKey(storageKey)
+                .duplicateRowRatio(csvDupRatio)
+                .missingFieldRatio(csvMissRatio)
+                .compressibilityRatio(csvCompressibility)
                 .build());
 
         auditLogRepository.save(AuditLog.builder()
@@ -397,6 +402,9 @@ public class DashboardController {
                     .lastAccessedAt(Instant.now())
                     .retentionDays(retentionDays)
                     .storageKey(file.storageKey())
+                    .duplicateRowRatio(inventory.getDuplicateRowRatio())
+                    .missingFieldRatio(inventory.getMissingFieldRatio())
+                    .compressibilityRatio(inventory.getCompressibilityRatio())
                     .build());
             auditLogRepository.save(AuditLog.builder()
                     .timestamp(Instant.now())

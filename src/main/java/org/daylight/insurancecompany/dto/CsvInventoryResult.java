@@ -13,4 +13,5 @@ public class CsvInventoryResult {
     private String checksumMd5;
     private double duplicateRowRatio;
     private double missingFieldRatio;
+    private double compressibilityRatio;
 }

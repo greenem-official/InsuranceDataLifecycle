@@ -6,8 +6,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.zip.GZIPOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -87,7 +89,23 @@ public class CsvInventoryService {
                 .checksumMd5(md5)
                 .duplicateRowRatio(round4(dupRatio))
                 .missingFieldRatio(round4(missRatio))
+                .compressibilityRatio(compressibility(bytes))
                 .build();
+    }
+
+    private double compressibility(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            return 0.0;
+        }
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
+             GZIPOutputStream gzip = new GZIPOutputStream(output)) {
+            gzip.write(bytes);
+            gzip.finish();
+            double ratio = 1.0 - (double) output.size() / bytes.length;
+            return round4(Math.max(0.0, Math.min(1.0, ratio)));
+        } catch (IOException e) {
+            throw new IllegalStateException("Не удалось оценить сжимаемость файла", e);
+        }
     }
 
     private String calculateMd5(byte[] bytes) {

@@ -18,6 +18,11 @@ public class EcologyReportDto {
 
     private double integralIndex;
 
+    private double compressibilityMetric;
+    private long ageDays;
+    private long daysSinceLastAccess;
+    private boolean expired;
+
     private List<RecommendationDto> recommendations;
 
     @Data

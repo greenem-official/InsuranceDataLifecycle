@@ -170,6 +170,9 @@ public class BackupService {
                     .lastAccessedAt(Instant.now())
                     .retentionDays(retentionDays)
                     .storageKey(storageKey)
+                    .duplicateRowRatio(row.getDuplicateRowRatio())
+                    .missingFieldRatio(row.getMissingFieldRatio())
+                    .compressibilityRatio(row.getCompressibilityRatio())
                     .status(LifecycleStatus.ACTIVE)
                     .build());
 
@@ -202,6 +205,9 @@ public class BackupService {
         item.setRetentionDays(d.getRetentionDays() != null ? d.getRetentionDays() : 1825);
         item.setOwnerEmail(d.getOwner() != null ? d.getOwner().getEmail() : "");
         item.setStorageKey(d.getStorageKey());
+        item.setDuplicateRowRatio(d.getDuplicateRowRatio());
+        item.setMissingFieldRatio(d.getMissingFieldRatio());
+        item.setCompressibilityRatio(d.getCompressibilityRatio());
         return item;
     }
 

@@ -171,6 +171,25 @@
             </div>
         </div>
 
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 text-xs">
+            <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
+                <div class="text-slate-500 font-medium">Сжимаемость</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.compressibilityMetric}">0.0</div>
+            </div>
+            <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
+                <div class="text-slate-500 font-medium">Возраст набора, дней</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.ageDays}">0</div>
+            </div>
+            <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
+                <div class="text-slate-500 font-medium">Дней без обращения</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.daysSinceLastAccess}">0</div>
+            </div>
+            <div class="border border-slate-300 rounded px-3.5 py-2.5 bg-slate-50">
+                <div class="text-slate-500 font-medium">Срок хранения истек</div>
+                <div class="font-mono-num text-base font-bold text-slate-900 mt-0.5" th:text="${lastReport.expired ? 'да' : 'нет'}">нет</div>
+            </div>
+        </div>
+
         <div th:if="${!#lists.isEmpty(lastReport.recommendations)}" class="pt-4">
             <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-700 mb-2.5">Рекомендуемые меры оптимизации</h3>
             <div class="divide-y divide-slate-200 border border-slate-300 rounded text-xs overflow-hidden">
