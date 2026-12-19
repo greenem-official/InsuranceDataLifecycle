@@ -211,7 +211,7 @@
                     <span class="w-2 h-2 rounded-full bg-teal-700"></span>
                     <h2 class="text-sm font-semibold text-slate-900">Инвентаризация и загрузка набора данных</h2>
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5 pl-4">Автоматический расчёт объёма, MD5, дубликатов и пропусков из CSV либо ручная регистрация</p>
+                <p class="text-xs text-slate-500 mt-0.5 pl-4">Автоматический расчёт объёма, MD5, дубликатов, пропусков и сжимаемости из CSV либо ручная регистрация</p>
             </div>
             <span class="text-[11px] font-mono-num px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-600">CSV · UTF-8</span>
         </div>
@@ -627,6 +627,11 @@
                 <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Средний индекс экологичности</div>
                 <div class="mt-1 text-2xl font-bold text-slate-900 tabular-nums"
                      th:text="${averageIndex != null ? #numbers.formatDecimal(averageIndex, 1, 4) : 'нет данных'}">0,0000</div>
+            </div>
+            <div class="bg-white border border-slate-300 rounded-md shadow-xs p-4">
+                <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Просрочено по правилам хранения</div>
+                <div class="mt-1 text-2xl font-bold text-slate-900 tabular-nums"
+                     th:text="${(expiredDatasetIds != null ? expiredDatasetIds.size() : 0) + ' из ' + #lists.size(datasets)}">0 из 0</div>
             </div>
         </div>
         <div class="lg:col-span-8 bg-white border border-slate-300 rounded-md shadow-xs overflow-hidden flex flex-col">
