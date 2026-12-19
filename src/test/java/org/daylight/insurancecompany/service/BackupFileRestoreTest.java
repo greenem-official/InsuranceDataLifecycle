@@ -52,10 +52,8 @@ class BackupFileRestoreTest {
         BackupService backupService = new BackupService(
                 datasetRepository, userRepository, backupMetadataRepository, auditLogRepository, fileStorageService);
 
-        String storageKey = "dataset-file.csv";
         byte[] csv = "id;name\n1;Иванов\n".getBytes(StandardCharsets.UTF_8);
-        Files.createDirectories(tempDir.resolve("files"));
-        Files.write(tempDir.resolve("files").resolve(storageKey), csv);
+        String storageKey = fileStorageService.store(csv);
 
         User owner = User.builder().id(1L).email("owner@test").fullName("Владелец").build();
         Dataset dataset = Dataset.builder()
@@ -96,6 +94,6 @@ class BackupFileRestoreTest {
         ArgumentCaptor<Dataset> saved = ArgumentCaptor.forClass(Dataset.class);
         verify(datasetRepository).save(saved.capture());
         assertThat(saved.getValue().getStorageKey()).isEqualTo(storageKey);
-        assertThat(Files.readAllBytes(tempDir.resolve("files").resolve(storageKey))).isEqualTo(csv);
+        assertThat(fileStorageService.read(storageKey)).isEqualTo(csv);
     }
 }

@@ -15,4 +15,5 @@ public class StorageProperties {
     private int staleDays = 365;
     private String dataDir = "data/files";
     private String backupDir = "data/backups";
+    private String encryptionKey = "insurance-ecology-local-key";
 }

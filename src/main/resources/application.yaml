@@ -46,3 +46,4 @@ app:
     stale-days: 365
     data-dir: data/files
     backup-dir: data/backups
+    encryption-key: local-development-key
