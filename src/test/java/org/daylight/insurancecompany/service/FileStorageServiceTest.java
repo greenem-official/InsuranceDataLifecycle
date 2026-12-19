@@ -30,6 +30,8 @@ class FileStorageServiceTest {
         assertThat(key).endsWith(".csv");
         Path stored = tempDir.resolve("files").resolve(key);
         assertThat(Files.exists(stored)).isTrue();
+        assertThat(Files.readAllBytes(stored)).isNotEqualTo(csv);
+        assertThat(service.read(key)).isEqualTo(csv);
 
         service.backup(key, "backup-1");
         service.delete(key);
@@ -38,6 +40,6 @@ class FileStorageServiceTest {
         boolean restored = service.restore(key, List.of("missing", "backup-1"));
 
         assertThat(restored).isTrue();
-        assertThat(Files.readAllBytes(stored)).isEqualTo(csv);
+        assertThat(service.read(key)).isEqualTo(csv);
     }
 }

@@ -18,6 +18,7 @@ import org.daylight.insurancecompany.repositories.postgresql.RetentionRuleReposi
 import org.daylight.insurancecompany.repositories.postgresql.UserRepository;
 import org.daylight.insurancecompany.service.BackupService;
 import org.daylight.insurancecompany.service.CsvInventoryService;
+import org.daylight.insurancecompany.service.DirectoryImportService;
 import org.daylight.insurancecompany.service.EcologyService;
 import org.daylight.insurancecompany.service.FileStorageService;
 import org.daylight.insurancecompany.service.StorageCostService;
@@ -53,6 +54,7 @@ public class DashboardController {
     private final BackupService backupService;
     private final StorageCostService storageCostService;
     private final FileStorageService fileStorageService;
+    private final DirectoryImportService directoryImportService;
 
     @GetMapping("/")
     public String dashboard(@AuthenticationPrincipal UserDetails principal,
@@ -205,6 +207,7 @@ public class DashboardController {
         model.addAttribute("dir", dir);
         model.addAttribute("retentionRules", retentionRuleRepository.findAll());
         model.addAttribute("costReport", costReport);
+        model.addAttribute("importDir", directoryImportService.getImportDir());
 
         return "dashboard";
     }
@@ -360,6 +363,56 @@ public class DashboardController {
         EcologyReportDto report = ecologyService.evaluateAndSave(
                 saved.getId(), currentUser.getId(), csvDupRatio, csvMissRatio);
         redirectAttributes.addFlashAttribute("lastReport", report);
+        return "redirect:/";
+    }
+
+    @PostMapping("/datasets/import")
+    public String importFromDirectory(@AuthenticationPrincipal UserDetails principal,
+                                      @RequestParam(required = false) String category,
+                                      @RequestParam(defaultValue = "1825") Integer retentionDays,
+                                      RedirectAttributes redirectAttributes) {
+        User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
+        if (currentUser.getRole() != Role.OWNER && currentUser.getRole() != Role.STEWARD) {
+            throw new AccessDeniedException("Недостаточно прав для импорта наборов данных");
+        }
+        if (retentionDays == null || retentionDays <= 0) {
+            throw new IllegalArgumentException("Срок хранения должен быть положительным");
+        }
+        List<DirectoryImportService.ImportedFile> files = directoryImportService.listCsvFiles();
+        if (files.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "В каталоге импорта " + directoryImportService.getImportDir() + " нет CSV-файлов");
+            return "redirect:/";
+        }
+        int imported = 0;
+        for (DirectoryImportService.ImportedFile file : files) {
+            CsvInventoryResult inventory = file.inventory();
+            Dataset saved = datasetRepository.save(Dataset.builder()
+                    .owner(currentUser)
+                    .name(file.name())
+                    .category(category == null || category.isBlank() ? null : category.trim())
+                    .sizeMb(inventory.getSizeMb())
+                    .recordCount(inventory.getRecordCount())
+                    .checksumMd5(inventory.getChecksumMd5())
+                    .lastAccessedAt(Instant.now())
+                    .retentionDays(retentionDays)
+                    .storageKey(file.storageKey())
+                    .build());
+            auditLogRepository.save(AuditLog.builder()
+                    .timestamp(Instant.now())
+                    .userId(currentUser.getId())
+                    .action(AuditAction.CREATE)
+                    .details(Map.of(
+                            "datasetId", saved.getId(),
+                            "name", saved.getName(),
+                            "fromDirectory", true
+                    ))
+                    .build());
+            ecologyService.evaluateAndSave(saved.getId(), currentUser.getId(),
+                    inventory.getDuplicateRowRatio(), inventory.getMissingFieldRatio());
+            imported++;
+        }
+        redirectAttributes.addFlashAttribute("statusMessage", "Импортировано наборов из каталога: " + imported);
         return "redirect:/";
     }
 
