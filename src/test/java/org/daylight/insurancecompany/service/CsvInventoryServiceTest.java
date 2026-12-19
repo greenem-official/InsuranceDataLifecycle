@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,5 +48,23 @@ class CsvInventoryServiceTest {
         assertThat(result.getDomainViolationRatio()).isEqualTo(0.5);
         assertThat(result.getAnomalyRatio()).isEqualTo(0.5);
         assertThat(result.getVersionRowRatio()).isEqualTo(0.25);
+    }
+
+    @Test
+    void calculatesRecordAgeAndStaleShare() {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        String content = "policy_number;start_date;premium_rub\n"
+                + "P-1;" + today.minusDays(10) + ";1000\n"
+                + "P-2;" + today.minusDays(400) + ";1500\n"
+                + "P-3;" + today.minusDays(2000) + ";2000\n";
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "ages.csv", "text/csv", content.getBytes(StandardCharsets.UTF_8));
+
+        CsvInventoryResult result = csvInventoryService.analyze(file, 365, 1825);
+
+        assertThat(result.getRecordAgeAvgDays()).isEqualTo(803.3);
+        assertThat(result.getRecordAgeMaxDays()).isEqualTo(2000L);
+        assertThat(result.getStaleRecordRatio()).isEqualTo(0.6667);
+        assertThat(result.getExpiredRecordRatio()).isEqualTo(0.3333);
     }
 }

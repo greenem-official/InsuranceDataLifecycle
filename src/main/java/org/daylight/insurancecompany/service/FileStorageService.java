@@ -118,6 +118,13 @@ public class FileStorageService {
         return false;
     }
 
+    public double getBackupShare() {
+        double data = getDataDirSizeMb();
+        double backup = getBackupDirSizeMb();
+        double total = data + backup;
+        return total > 0 ? Math.round(backup / total * 10000.0) / 10000.0 : 0.0;
+    }
+
     public double getDataDirSizeMb() {
         return directorySizeMb(props.getDataDir());
     }

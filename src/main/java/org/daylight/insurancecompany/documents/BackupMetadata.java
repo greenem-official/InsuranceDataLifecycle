@@ -52,6 +52,10 @@ public class BackupMetadata {
         private Double domainViolationRatio;
         private Double anomalyRatio;
         private Double versionRowRatio;
+        private Double recordAgeAvgDays;
+        private Long recordAgeMaxDays;
+        private Double staleRecordRatio;
+        private Double expiredRecordRatio;
         private String department;
         private String sourceType;
         private String sourceLocation;

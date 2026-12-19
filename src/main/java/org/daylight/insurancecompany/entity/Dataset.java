@@ -65,6 +65,18 @@ public class Dataset {
     @Column(name = "version_row_ratio")
     private Double versionRowRatio;
 
+    @Column(name = "record_age_avg_days")
+    private Double recordAgeAvgDays;
+
+    @Column(name = "record_age_max_days")
+    private Long recordAgeMaxDays;
+
+    @Column(name = "stale_record_ratio")
+    private Double staleRecordRatio;
+
+    @Column(name = "expired_record_ratio")
+    private Double expiredRecordRatio;
+
     @Column(name = "department", length = 100)
     private String department;
 

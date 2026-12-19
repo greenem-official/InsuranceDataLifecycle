@@ -191,7 +191,7 @@ public class DashboardController {
         BigDecimal totalVolume = BigDecimal.ZERO;
         double staleVolume = 0.0;
         double expiredVolume = 0.0;
-        long ageSum = 0;
+        long ageSumTenths = 0;
         long ageCount = 0;
         long maxAgeDays = 0;
         Map<String, BigDecimal> volumeByDepartment = new LinkedHashMap<>();
@@ -202,12 +202,14 @@ public class DashboardController {
         for (Dataset ds : datasets) {
             BigDecimal size = ds.getSizeMb() != null ? ds.getSizeMb() : BigDecimal.ZERO;
             totalVolume = totalVolume.add(size);
-            if (ds.getLastAccessedAt() == null || ds.getLastAccessedAt().isBefore(staleCutoff)) {
-                staleVolume += size.doubleValue();
-            }
-            if (expiredDatasetIds.contains(ds.getId())) {
-                expiredVolume += size.doubleValue();
-            }
+            double staleShareForDataset = ds.getStaleRecordRatio() != null
+                    ? Math.max(0.0, Math.min(1.0, ds.getStaleRecordRatio()))
+                    : ((ds.getLastAccessedAt() == null || ds.getLastAccessedAt().isBefore(staleCutoff)) ? 1.0 : 0.0);
+            staleVolume += size.doubleValue() * staleShareForDataset;
+            double expiredShareForDataset = ds.getExpiredRecordRatio() != null
+                    ? Math.max(0.0, Math.min(1.0, ds.getExpiredRecordRatio()))
+                    : (expiredDatasetIds.contains(ds.getId()) ? 1.0 : 0.0);
+            expiredVolume += size.doubleValue() * expiredShareForDataset;
             String department = ds.getDepartment() != null && !ds.getDepartment().isBlank()
                     ? ds.getDepartment().trim() : "Не указано";
             volumeByDepartment.merge(department, size, BigDecimal::add);
@@ -217,14 +219,16 @@ public class DashboardController {
             Instant createdAt = ds.getCreatedAt() != null ? ds.getCreatedAt() : now;
             LocalDate createdDate = createdAt.atZone(ZoneId.systemDefault()).toLocalDate();
             addedByDate.merge(createdDate, size, BigDecimal::add);
-            long age = ds.getCreatedAt() != null
+            long datasetAgeDays = ds.getCreatedAt() != null
                     ? Math.max(0, ChronoUnit.DAYS.between(ds.getCreatedAt(), now))
                     : (ds.getLastAccessedAt() != null
                             ? Math.max(0, ChronoUnit.DAYS.between(ds.getLastAccessedAt(), now)) : 0);
-            ageSum += age;
+            double avgAgeValue = ds.getRecordAgeAvgDays() != null ? ds.getRecordAgeAvgDays() : datasetAgeDays;
+            long maxAgeValue = ds.getRecordAgeMaxDays() != null ? ds.getRecordAgeMaxDays() : datasetAgeDays;
+            ageSumTenths += Math.round(avgAgeValue * 10.0);
             ageCount++;
-            if (age > maxAgeDays) {
-                maxAgeDays = age;
+            if (maxAgeValue > maxAgeDays) {
+                maxAgeDays = maxAgeValue;
             }
             if (ds.getChecksumMd5() != null && !ds.getChecksumMd5().isBlank()) {
                 byChecksum.computeIfAbsent(ds.getChecksumMd5(), k -> new ArrayList<>()).add(ds);
@@ -241,7 +245,7 @@ public class DashboardController {
             }
         }
         double totalVolumeMb = totalVolume.doubleValue();
-        double avgAgeDays = ageCount > 0 ? Math.round((double) ageSum / ageCount * 10.0) / 10.0 : 0.0;
+        double avgAgeDays = ageCount > 0 ? Math.round((double) ageSumTenths / ageCount) / 10.0 : 0.0;
         double staleSharePercent = totalVolumeMb > 0 ? round2(staleVolume / totalVolumeMb * 100.0) : 0.0;
         double expiredSharePercent = totalVolumeMb > 0 ? round2(expiredVolume / totalVolumeMb * 100.0) : 0.0;
         double derivedSharePercent = totalVolumeMb > 0 ? round2(derivedVolume / totalVolumeMb * 100.0) : 0.0;
@@ -438,9 +442,15 @@ public class DashboardController {
         Double csvDomainViolation = null;
         Double csvAnomaly = null;
         Double csvVersion = null;
+        Double csvRecordAgeAvg = null;
+        Long csvRecordAgeMax = null;
+        Double csvStaleRecordRatio = null;
+        Double csvExpiredRecordRatio = null;
 
         if (file != null && !file.isEmpty()) {
-            CsvInventoryResult inv = csvInventoryService.analyze(file);
+            int effectiveRetention = retentionDays != null && retentionDays > 0 ? retentionDays : 1825;
+            CsvInventoryResult inv = csvInventoryService.analyze(
+                    file, ecologyProperties.getStaleDays(), effectiveRetention);
             finalSizeMb = inv.getSizeMb();
             finalRecordCount = inv.getRecordCount();
             if (finalMd5 == null || finalMd5.isBlank()) {
@@ -452,6 +462,10 @@ public class DashboardController {
             csvDomainViolation = inv.getDomainViolationRatio();
             csvAnomaly = inv.getAnomalyRatio();
             csvVersion = inv.getVersionRowRatio();
+            csvRecordAgeAvg = inv.getRecordAgeAvgDays();
+            csvRecordAgeMax = inv.getRecordAgeMaxDays();
+            csvStaleRecordRatio = inv.getStaleRecordRatio();
+            csvExpiredRecordRatio = inv.getExpiredRecordRatio();
             storageKey = fileStorageService.store(file);
         }
 
@@ -472,6 +486,10 @@ public class DashboardController {
                 .domainViolationRatio(csvDomainViolation)
                 .anomalyRatio(csvAnomaly)
                 .versionRowRatio(csvVersion)
+                .recordAgeAvgDays(csvRecordAgeAvg)
+                .recordAgeMaxDays(csvRecordAgeMax)
+                .staleRecordRatio(csvStaleRecordRatio)
+                .expiredRecordRatio(csvExpiredRecordRatio)
                 .sourceType(file != null && !file.isEmpty() ? "UPLOAD" : "MANUAL")
                 .sourceLocation(storageKey)
                 .build());
@@ -505,7 +523,8 @@ public class DashboardController {
         if (retentionDays == null || retentionDays <= 0) {
             throw new IllegalArgumentException("Срок хранения должен быть положительным");
         }
-        List<DirectoryImportService.ImportedFile> files = directoryImportService.listCsvFiles();
+        List<DirectoryImportService.ImportedFile> files =
+                directoryImportService.listCsvFiles(ecologyProperties.getStaleDays(), retentionDays);
         if (files.isEmpty()) {
             redirectAttributes.addFlashAttribute("errorMessage",
                     "В каталоге импорта " + directoryImportService.getImportDir() + " нет CSV-файлов");
@@ -530,6 +549,10 @@ public class DashboardController {
                     .domainViolationRatio(inventory.getDomainViolationRatio())
                     .anomalyRatio(inventory.getAnomalyRatio())
                     .versionRowRatio(inventory.getVersionRowRatio())
+                    .recordAgeAvgDays(inventory.getRecordAgeAvgDays())
+                    .recordAgeMaxDays(inventory.getRecordAgeMaxDays())
+                    .staleRecordRatio(inventory.getStaleRecordRatio())
+                    .expiredRecordRatio(inventory.getExpiredRecordRatio())
                     .createdAt(file.createdAt())
                     .updatedAt(file.updatedAt())
                     .sourceType("DIRECTORY")

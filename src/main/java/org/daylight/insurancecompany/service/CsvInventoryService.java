@@ -17,6 +17,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,16 +33,26 @@ import java.util.zip.GZIPOutputStream;
 public class CsvInventoryService {
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PHONE = Pattern.compile("^\\+?\\d{10,15}$");
+    private static final int DEFAULT_STALE_DAYS = 365;
+    private static final int DEFAULT_RETENTION_DAYS = 1825;
 
     public CsvInventoryResult analyze(MultipartFile file) {
+        return analyze(file, DEFAULT_STALE_DAYS, DEFAULT_RETENTION_DAYS);
+    }
+
+    public CsvInventoryResult analyze(MultipartFile file, int staleDays, int retentionDays) {
         try {
-            return analyze(file.getBytes());
+            return analyze(file.getBytes(), staleDays, retentionDays);
         } catch (IOException e) {
             throw new IllegalArgumentException("Не удалось прочитать CSV-файл: " + e.getMessage(), e);
         }
     }
 
     public CsvInventoryResult analyze(byte[] bytes) {
+        return analyze(bytes, DEFAULT_STALE_DAYS, DEFAULT_RETENTION_DAYS);
+    }
+
+    public CsvInventoryResult analyze(byte[] bytes, int staleDays, int retentionDays) {
         String md5 = calculateMd5(bytes);
 
         double mb = bytes.length / (1024.0 * 1024.0);
@@ -56,10 +67,16 @@ public class CsvInventoryService {
         long domainViolations = 0;
         long anomalies = 0;
         long versionRows = 0;
+        long recordAgeSum = 0;
+        long recordAgeMax = 0;
+        long agedRecords = 0;
+        long staleRecords = 0;
+        long expiredRecords = 0;
 
         Set<String> seenRows = new HashSet<>();
         Map<String, String> firstRowByKey = new HashMap<>();
         List<String> headers = new ArrayList<>();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8))) {
@@ -112,6 +129,21 @@ public class CsvInventoryService {
                             }
                         }
                     }
+                    LocalDate recordDate = primaryRecordDate(headers, cells);
+                    if (recordDate != null) {
+                        long age = Math.max(0, ChronoUnit.DAYS.between(recordDate, today));
+                        recordAgeSum += age;
+                        if (age > recordAgeMax) {
+                            recordAgeMax = age;
+                        }
+                        agedRecords++;
+                        if (age > staleDays) {
+                            staleRecords++;
+                        }
+                        if (age > retentionDays) {
+                            expiredRecords++;
+                        }
+                    }
                 }
             }
         } catch (IOException e) {
@@ -128,6 +160,10 @@ public class CsvInventoryService {
                 .domainViolationRatio(ratio(domainViolations, totalDataRows))
                 .anomalyRatio(ratio(anomalies, totalDataRows))
                 .versionRowRatio(ratio(versionRows, totalDataRows))
+                .recordAgeAvgDays(agedRecords > 0 ? round1((double) recordAgeSum / agedRecords) : null)
+                .recordAgeMaxDays(agedRecords > 0 ? recordAgeMax : null)
+                .staleRecordRatio(agedRecords > 0 ? ratio(staleRecords, agedRecords) : 0.0)
+                .expiredRecordRatio(agedRecords > 0 ? ratio(expiredRecords, agedRecords) : 0.0)
                 .build();
     }
 
@@ -137,6 +173,22 @@ public class CsvInventoryService {
             headers.add(cell.trim().toLowerCase(Locale.ROOT));
         }
         return headers;
+    }
+
+    private LocalDate primaryRecordDate(List<String> headers, String[] cells) {
+        for (int i = 0; i < headers.size(); i++) {
+            String header = headers.get(i);
+            if (isDateColumn(header) && !header.contains("birth") && !header.contains("end")) {
+                if (i < cells.length && cells[i] != null && !cells[i].trim().isEmpty()) {
+                    try {
+                        return LocalDate.parse(cells[i].trim());
+                    } catch (DateTimeParseException e) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private RowCheck checkRow(List<String> headers, String[] cells) {
@@ -258,6 +310,10 @@ public class CsvInventoryService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Алгоритм MD5 недоступен", e);
         }
+    }
+
+    private double round1(double value) {
+        return Math.round(value * 10.0) / 10.0;
     }
 
     private double round4(double value) {

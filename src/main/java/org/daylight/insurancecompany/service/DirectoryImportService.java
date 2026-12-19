@@ -31,6 +31,10 @@ public class DirectoryImportService {
     }
 
     public List<ImportedFile> listCsvFiles() {
+        return listCsvFiles(365, 1825);
+    }
+
+    public List<ImportedFile> listCsvFiles(int staleDays, int retentionDays) {
         Path dir = Paths.get(props.getImportDir());
         if (!Files.isDirectory(dir)) {
             return List.of();
@@ -40,20 +44,20 @@ public class DirectoryImportService {
                     .filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".csv"))
                     .sorted()
-                    .map(this::readFile)
+                    .map(path -> readFile(path, staleDays, retentionDays))
                     .toList();
         } catch (IOException e) {
             throw new IllegalStateException("Не удалось прочитать каталог импорта: " + e.getMessage(), e);
         }
     }
 
-    private ImportedFile readFile(Path file) {
+    private ImportedFile readFile(Path file, int staleDays, int retentionDays) {
         try {
             byte[] content = Files.readAllBytes(file);
             BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
             Instant createdAt = attributes.creationTime().toInstant();
             Instant updatedAt = attributes.lastModifiedTime().toInstant();
-            CsvInventoryResult inventory = csvInventoryService.analyze(content);
+            CsvInventoryResult inventory = csvInventoryService.analyze(content, staleDays, retentionDays);
             String storageKey = fileStorageService.store(content);
             String fileName = file.getFileName().toString();
             String name = fileName.substring(0, fileName.length() - 4);

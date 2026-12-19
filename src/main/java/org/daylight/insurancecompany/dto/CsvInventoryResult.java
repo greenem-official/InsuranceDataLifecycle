@@ -17,4 +17,8 @@ public class CsvInventoryResult {
     private double domainViolationRatio;
     private double anomalyRatio;
     private double versionRowRatio;
+    private Double recordAgeAvgDays;
+    private Long recordAgeMaxDays;
+    private double staleRecordRatio;
+    private double expiredRecordRatio;
 }

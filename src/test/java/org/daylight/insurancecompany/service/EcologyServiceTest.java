@@ -60,11 +60,12 @@ class EcologyServiceTest {
         EcologyReportDto report = ecologyService.evaluateAndSave(1L, 10L, 0.1071, 0.3980);
 
         assertThat(report.getVolumeMetric()).isEqualTo(0.004);
-        assertThat(report.getDuplicatesMetric()).isEqualTo(0.1071);
-        assertThat(report.getStaleMetric()).isEqualTo(0.0);
-        assertThat(report.getQualityMetric()).isEqualTo(0.398);
-        assertThat(report.getIntegralIndex()).isEqualTo(0.8676);
+        assertThat(report.getRedundancyMetric()).isEqualTo(0.0375);
+        assertThat(report.getRelevanceMetric()).isEqualTo(0.0);
+        assertThat(report.getQualityMetric()).isEqualTo(0.1592);
+        assertThat(report.getIntegralIndex()).isEqualTo(0.9481);
         assertThat(report.getCompressibilityMetric()).isEqualTo(0.0);
+        assertThat(report.getMandatoryFieldMetric()).isEqualTo(0.398);
         assertThat(report.getDaysSinceLastAccess()).isGreaterThanOrEqualTo(0);
         assertThat(report.getRecommendations())
                 .extracting(EcologyReportDto.RecommendationDto::getAction)
@@ -92,10 +93,11 @@ class EcologyServiceTest {
 
         assertThat(report.getVolumeMetric()).isEqualTo(0.0034);
         assertThat(report.getStaleMetric()).isEqualTo(1.0);
-        assertThat(report.getIntegralIndex()).isEqualTo(0.6180);
+        assertThat(report.getRelevanceMetric()).isEqualTo(0.4973);
+        assertThat(report.getIntegralIndex()).isEqualTo(0.8241);
         assertThat(report.getRecommendations())
                 .extracting(EcologyReportDto.RecommendationDto::getAction)
-                .contains("ARCHIVE_STALE");
+                .contains("ARCHIVE_STALE", "FIX_QUALITY");
     }
 
     @Test
@@ -123,13 +125,20 @@ class EcologyServiceTest {
         EcologyReportDto report = ecologyService.evaluateAndSave(5L, 10L);
 
         assertThat(report.getDuplicatesMetric()).isEqualTo(0.1071);
-        assertThat(report.getQualityMetric()).isEqualTo(0.4045);
+        assertThat(report.getRedundancyMetric()).isEqualTo(0.1975);
+        assertThat(report.getRelevanceMetric()).isEqualTo(1.0);
+        assertThat(report.getQualityMetric()).isEqualTo(0.2218);
+        assertThat(report.getIntegralIndex()).isEqualTo(0.6344);
         assertThat(report.getCompressibilityMetric()).isEqualTo(0.75);
         assertThat(report.getMandatoryFieldMetric()).isEqualTo(0.4045);
         assertThat(report.getDomainViolationMetric()).isEqualTo(0.12);
         assertThat(report.getAnomalyMetric()).isEqualTo(0.08);
         assertThat(report.getVersionMetric()).isEqualTo(0.05);
         assertThat(report.getDerivedCopiesMetric()).isEqualTo(0.0);
+        assertThat(report.getStaleShareMetric()).isEqualTo(1.0);
+        assertThat(report.getExpiredShareMetric()).isEqualTo(1.0);
+        assertThat(report.getAvgRecordAgeDays()).isEqualTo(800.0);
+        assertThat(report.getMaxRecordAgeDays()).isEqualTo(800L);
         assertThat(report.isExpired()).isTrue();
         assertThat(report.getDaysSinceLastAccess()).isGreaterThanOrEqualTo(800);
     }
