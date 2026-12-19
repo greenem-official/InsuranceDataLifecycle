@@ -44,6 +44,9 @@ public class Dataset {
     @Column(name = "retention_days")
     private Integer retentionDays;
 
+    @Column(name = "storage_key", length = 100)
+    private String storageKey;
+
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false)

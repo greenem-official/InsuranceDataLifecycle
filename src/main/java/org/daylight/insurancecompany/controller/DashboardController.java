@@ -19,6 +19,7 @@ import org.daylight.insurancecompany.repositories.postgresql.UserRepository;
 import org.daylight.insurancecompany.service.BackupService;
 import org.daylight.insurancecompany.service.CsvInventoryService;
 import org.daylight.insurancecompany.service.EcologyService;
+import org.daylight.insurancecompany.service.FileStorageService;
 import org.daylight.insurancecompany.service.StorageCostService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -51,6 +52,7 @@ public class DashboardController {
     private final RetentionRuleRepository retentionRuleRepository;
     private final BackupService backupService;
     private final StorageCostService storageCostService;
+    private final FileStorageService fileStorageService;
 
     @GetMapping("/")
     public String dashboard(@AuthenticationPrincipal UserDetails principal,
@@ -284,6 +286,7 @@ public class DashboardController {
         BigDecimal finalSizeMb = sizeMb;
         Long finalRecordCount = recordCount;
         String finalMd5 = checksumMd5;
+        String storageKey = null;
         Double csvDupRatio = null;
         Double csvMissRatio = null;
 
@@ -296,6 +299,7 @@ public class DashboardController {
             }
             csvDupRatio = inv.getDuplicateRowRatio();
             csvMissRatio = inv.getMissingFieldRatio();
+            storageKey = fileStorageService.store(file);
         }
 
         Dataset saved = datasetRepository.save(Dataset.builder()
@@ -307,6 +311,7 @@ public class DashboardController {
                 .checksumMd5(finalMd5)
                 .lastAccessedAt(Instant.now().minus(daysSinceLastAccess, ChronoUnit.DAYS))
                 .retentionDays(retentionDays)
+                .storageKey(storageKey)
                 .build());
 
         auditLogRepository.save(AuditLog.builder()
@@ -447,8 +452,10 @@ public class DashboardController {
         Dataset ds = datasetRepository.findById(id).orElseThrow();
         if (ds.getStatus() == LifecycleStatus.APPROVED_FOR_DELETE) {
             String datasetName = ds.getName();
+            String storageKey = ds.getStorageKey();
             metricsHistoryRepository.deleteAllByDatasetId(id);
             datasetRepository.delete(ds);
+            fileStorageService.delete(storageKey);
             auditLogRepository.save(AuditLog.builder()
                     .timestamp(Instant.now())
                     .userId(currentUser.getId())

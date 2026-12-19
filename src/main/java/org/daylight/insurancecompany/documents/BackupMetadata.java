@@ -45,5 +45,6 @@ public class BackupMetadata {
         private String checksumMd5;
         private Integer retentionDays;
         private String ownerEmail;
+        private String storageKey;
     }
 }

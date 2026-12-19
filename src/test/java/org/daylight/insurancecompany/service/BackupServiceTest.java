@@ -34,13 +34,15 @@ class BackupServiceTest {
     private BackupMetadataRepository backupMetadataRepository;
     @Mock
     private AuditLogRepository auditLogRepository;
+    @Mock
+    private FileStorageService fileStorageService;
 
     private BackupService backupService;
 
     @BeforeEach
     void setUp() {
         backupService = new BackupService(
-                datasetRepository, userRepository, backupMetadataRepository, auditLogRepository);
+                datasetRepository, userRepository, backupMetadataRepository, auditLogRepository, fileStorageService);
         when(backupMetadataRepository.save(any(BackupMetadata.class))).thenAnswer(inv -> {
             BackupMetadata backup = inv.getArgument(0);
             backup.setId("b1");

@@ -44,3 +44,5 @@ app:
     rub-per-gb-month: 15.0
     kwh-per-gb-month: 0.12
     stale-days: 365
+    data-dir: data/files
+    backup-dir: data/backups

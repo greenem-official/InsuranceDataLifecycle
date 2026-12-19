@@ -13,4 +13,6 @@ public class StorageProperties {
     private double rubPerGbMonth = 15.0;
     private double kwhPerGbMonth = 0.12;
     private int staleDays = 365;
+    private String dataDir = "data/files";
+    private String backupDir = "data/backups";
 }

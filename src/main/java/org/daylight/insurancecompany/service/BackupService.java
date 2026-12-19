@@ -32,6 +32,7 @@ public class BackupService {
     private final UserRepository userRepository;
     private final BackupMetadataRepository backupMetadataRepository;
     private final AuditLogRepository auditLogRepository;
+    private final FileStorageService fileStorageService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public BackupMetadata createBackup(BackupType type, Long adminUserId) {
@@ -64,6 +65,10 @@ public class BackupService {
                 .itemCount(snapshot.size())
                 .snapshot(snapshot)
                 .build());
+
+        for (Dataset dataset : targetDatasets) {
+            fileStorageService.backup(dataset.getStorageKey(), saved.getId());
+        }
 
         auditLogRepository.save(AuditLog.builder()
                 .timestamp(Instant.now())
@@ -100,20 +105,28 @@ public class BackupService {
             throw new IllegalStateException("Ошибка проверки контрольной суммы SHA-256! Резервная копия повреждена.");
         }
 
-        List<BackupMetadata.DatasetSnapshotItem> itemsToRestore = new ArrayList<>();
+        Map<String, BackupMetadata.DatasetSnapshotItem> itemsByName = new LinkedHashMap<>();
+        List<String> backupIds = new ArrayList<>();
         if (backup.getType() == BackupType.INCREMENTAL) {
             backupMetadataRepository.findAllByOrderByCreatedAtDesc().stream()
                     .filter(b -> b.getType() == BackupType.FULL && !b.getCreatedAt().isAfter(backup.getCreatedAt()))
                     .findFirst()
                     .ifPresent(full -> {
+                        backupIds.add(full.getId());
                         if (full.getSnapshot() != null) {
-                            itemsToRestore.addAll(full.getSnapshot());
+                            for (BackupMetadata.DatasetSnapshotItem row : full.getSnapshot()) {
+                                itemsByName.put(Objects.toString(row.getName(), ""), row);
+                            }
                         }
                     });
         }
+        backupIds.add(backup.getId());
         if (backup.getSnapshot() != null) {
-            itemsToRestore.addAll(backup.getSnapshot());
+            for (BackupMetadata.DatasetSnapshotItem row : backup.getSnapshot()) {
+                itemsByName.put(Objects.toString(row.getName(), ""), row);
+            }
         }
+        List<BackupMetadata.DatasetSnapshotItem> itemsToRestore = new ArrayList<>(itemsByName.values());
 
         User fallbackAdmin = userRepository.findById(adminUserId).orElseThrow();
         Set<String> existingNames = new HashSet<>();
@@ -139,6 +152,14 @@ public class BackupService {
                     ? Integer.valueOf(row.getRetentionDays().toString())
                     : 1825;
 
+            String storageKey = row.getStorageKey();
+            if (storageKey != null && !storageKey.isBlank()) {
+                boolean restored = fileStorageService.restore(storageKey, backupIds);
+                if (!restored) {
+                    storageKey = null;
+                }
+            }
+
             datasetRepository.save(Dataset.builder()
                     .owner(owner)
                     .name(name)
@@ -148,6 +169,7 @@ public class BackupService {
                     .checksumMd5(Objects.toString(row.getChecksumMd5(), null))
                     .lastAccessedAt(Instant.now())
                     .retentionDays(retentionDays)
+                    .storageKey(storageKey)
                     .status(LifecycleStatus.ACTIVE)
                     .build());
 
@@ -179,6 +201,7 @@ public class BackupService {
         item.setChecksumMd5(d.getChecksumMd5() != null ? d.getChecksumMd5() : "");
         item.setRetentionDays(d.getRetentionDays() != null ? d.getRetentionDays() : 1825);
         item.setOwnerEmail(d.getOwner() != null ? d.getOwner().getEmail() : "");
+        item.setStorageKey(d.getStorageKey());
         return item;
     }
 
