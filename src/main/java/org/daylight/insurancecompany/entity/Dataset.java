@@ -56,6 +56,18 @@ public class Dataset {
     @Column(name = "compressibility_ratio")
     private Double compressibilityRatio;
 
+    @Column(name = "domain_violation_ratio")
+    private Double domainViolationRatio;
+
+    @Column(name = "anomaly_ratio")
+    private Double anomalyRatio;
+
+    @Column(name = "version_row_ratio")
+    private Double versionRowRatio;
+
+    @Column(name = "department", length = 100)
+    private String department;
+
     @Column(name = "source_type", length = 32)
     private String sourceType;
 

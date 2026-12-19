@@ -112,6 +112,9 @@ class EcologyServiceTest {
                 .duplicateRowRatio(0.1071)
                 .missingFieldRatio(0.4045)
                 .compressibilityRatio(0.75)
+                .domainViolationRatio(0.12)
+                .anomalyRatio(0.08)
+                .versionRowRatio(0.05)
                 .build();
         when(datasetRepository.findById(5L)).thenReturn(Optional.of(dataset));
         when(datasetRepository.findByChecksumMd5("xyz")).thenReturn(List.of(dataset));
@@ -122,6 +125,11 @@ class EcologyServiceTest {
         assertThat(report.getDuplicatesMetric()).isEqualTo(0.1071);
         assertThat(report.getQualityMetric()).isEqualTo(0.4045);
         assertThat(report.getCompressibilityMetric()).isEqualTo(0.75);
+        assertThat(report.getMandatoryFieldMetric()).isEqualTo(0.4045);
+        assertThat(report.getDomainViolationMetric()).isEqualTo(0.12);
+        assertThat(report.getAnomalyMetric()).isEqualTo(0.08);
+        assertThat(report.getVersionMetric()).isEqualTo(0.05);
+        assertThat(report.getDerivedCopiesMetric()).isEqualTo(0.0);
         assertThat(report.isExpired()).isTrue();
         assertThat(report.getDaysSinceLastAccess()).isGreaterThanOrEqualTo(800);
     }

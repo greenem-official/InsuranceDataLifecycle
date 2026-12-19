@@ -173,6 +173,10 @@ public class BackupService {
                     .duplicateRowRatio(row.getDuplicateRowRatio())
                     .missingFieldRatio(row.getMissingFieldRatio())
                     .compressibilityRatio(row.getCompressibilityRatio())
+                    .domainViolationRatio(row.getDomainViolationRatio())
+                    .anomalyRatio(row.getAnomalyRatio())
+                    .versionRowRatio(row.getVersionRowRatio())
+                    .department(row.getDepartment())
                     .sourceType(row.getSourceType() != null ? row.getSourceType() : "BACKUP")
                     .sourceLocation(row.getSourceLocation())
                     .status(LifecycleStatus.ACTIVE)
@@ -210,6 +214,10 @@ public class BackupService {
         item.setDuplicateRowRatio(d.getDuplicateRowRatio());
         item.setMissingFieldRatio(d.getMissingFieldRatio());
         item.setCompressibilityRatio(d.getCompressibilityRatio());
+        item.setDomainViolationRatio(d.getDomainViolationRatio());
+        item.setAnomalyRatio(d.getAnomalyRatio());
+        item.setVersionRowRatio(d.getVersionRowRatio());
+        item.setDepartment(d.getDepartment());
         item.setSourceType(d.getSourceType());
         item.setSourceLocation(d.getSourceLocation());
         return item;

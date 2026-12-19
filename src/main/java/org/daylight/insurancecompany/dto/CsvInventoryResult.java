@@ -14,4 +14,7 @@ public class CsvInventoryResult {
     private double duplicateRowRatio;
     private double missingFieldRatio;
     private double compressibilityRatio;
+    private double domainViolationRatio;
+    private double anomalyRatio;
+    private double versionRowRatio;
 }

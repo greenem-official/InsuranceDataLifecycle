@@ -9,18 +9,30 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.util.zip.GZIPOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPOutputStream;
 
 @Service
 public class CsvInventoryService {
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Pattern PHONE = Pattern.compile("^\\+?\\d{10,15}$");
+
     public CsvInventoryResult analyze(MultipartFile file) {
         try {
             return analyze(file.getBytes());
@@ -41,8 +53,13 @@ public class CsvInventoryService {
         long totalDataRows = 0;
         long duplicateRows = 0;
         long rowsWithMissingFields = 0;
+        long domainViolations = 0;
+        long anomalies = 0;
+        long versionRows = 0;
 
         Set<String> seenRows = new HashSet<>();
+        Map<String, String> firstRowByKey = new HashMap<>();
+        List<String> headers = new ArrayList<>();
 
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8))) {
@@ -52,6 +69,7 @@ public class CsvInventoryService {
             while ((line = reader.readLine()) != null) {
                 if (isFirstLine) {
                     isFirstLine = false;
+                    headers = parseHeader(line);
                     continue;
                 }
                 if (line.isBlank()) {
@@ -59,8 +77,9 @@ public class CsvInventoryService {
                 }
 
                 totalDataRows++;
-
-                if (!seenRows.add(line.trim())) {
+                String trimmedLine = line.trim();
+                boolean duplicate = !seenRows.add(trimmedLine);
+                if (duplicate) {
                     duplicateRows++;
                 }
 
@@ -75,22 +94,145 @@ public class CsvInventoryService {
                 if (hasEmpty) {
                     rowsWithMissingFields++;
                 }
+
+                if (!headers.isEmpty()) {
+                    RowCheck check = checkRow(headers, cells);
+                    if (check.domainViolation()) {
+                        domainViolations++;
+                    }
+                    if (check.anomaly()) {
+                        anomalies++;
+                    }
+                    if (!duplicate) {
+                        String key = extractKey(headers, cells);
+                        if (key != null) {
+                            String firstLine = firstRowByKey.putIfAbsent(key, trimmedLine);
+                            if (firstLine != null && !firstLine.equals(trimmedLine)) {
+                                versionRows++;
+                            }
+                        }
+                    }
+                }
             }
         } catch (IOException e) {
             throw new IllegalArgumentException("Не удалось прочитать CSV-файл: " + e.getMessage(), e);
         }
 
-        double dupRatio = totalDataRows > 0 ? (double) duplicateRows / totalDataRows : 0.0;
-        double missRatio = totalDataRows > 0 ? (double) rowsWithMissingFields / totalDataRows : 0.0;
-
         return CsvInventoryResult.builder()
                 .sizeMb(sizeMb)
                 .recordCount(totalDataRows)
                 .checksumMd5(md5)
-                .duplicateRowRatio(round4(dupRatio))
-                .missingFieldRatio(round4(missRatio))
+                .duplicateRowRatio(ratio(duplicateRows, totalDataRows))
+                .missingFieldRatio(ratio(rowsWithMissingFields, totalDataRows))
                 .compressibilityRatio(compressibility(bytes))
+                .domainViolationRatio(ratio(domainViolations, totalDataRows))
+                .anomalyRatio(ratio(anomalies, totalDataRows))
+                .versionRowRatio(ratio(versionRows, totalDataRows))
                 .build();
+    }
+
+    private List<String> parseHeader(String line) {
+        List<String> headers = new ArrayList<>();
+        for (String cell : line.split("[,;]", -1)) {
+            headers.add(cell.trim().toLowerCase(Locale.ROOT));
+        }
+        return headers;
+    }
+
+    private RowCheck checkRow(List<String> headers, String[] cells) {
+        boolean violation = false;
+        boolean anomaly = false;
+        Map<String, LocalDate> dates = new HashMap<>();
+
+        for (int i = 0; i < headers.size(); i++) {
+            String header = headers.get(i);
+            String value = i < cells.length && cells[i] != null ? cells[i].trim() : "";
+            if (value.isEmpty()) {
+                continue;
+            }
+            if (isNumericColumn(header)) {
+                try {
+                    BigDecimal number = new BigDecimal(value);
+                    if (number.compareTo(BigDecimal.ZERO) < 0) {
+                        anomaly = true;
+                    }
+                    if ("car_year".equals(header)
+                            && (number.compareTo(BigDecimal.valueOf(1900)) < 0
+                            || number.compareTo(BigDecimal.valueOf(2100)) > 0)) {
+                        anomaly = true;
+                    }
+                } catch (NumberFormatException e) {
+                    violation = true;
+                }
+            }
+            if (isDateColumn(header)) {
+                try {
+                    dates.put(header, LocalDate.parse(value));
+                } catch (DateTimeParseException e) {
+                    violation = true;
+                }
+            }
+            if (isEmailColumn(header) && !EMAIL.matcher(value).matches()) {
+                violation = true;
+            }
+            if (isPhoneColumn(header) && !PHONE.matcher(value).matches()) {
+                violation = true;
+            }
+        }
+
+        LocalDate start = dates.get("start_date");
+        LocalDate end = dates.get("end_date");
+        if (start != null && end != null && end.isBefore(start)) {
+            anomaly = true;
+        }
+        LocalDate incident = dates.get("incident_date");
+        LocalDate report = dates.get("report_date");
+        if (incident != null && report != null && report.isBefore(incident)) {
+            anomaly = true;
+        }
+        LocalDate birth = dates.get("birth_date");
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        if (birth != null && (birth.isAfter(today) || birth.isBefore(today.minusYears(120)))) {
+            anomaly = true;
+        }
+        return new RowCheck(violation, anomaly);
+    }
+
+    private String extractKey(List<String> headers, String[] cells) {
+        for (int i = 0; i < headers.size(); i++) {
+            String header = headers.get(i);
+            if (header.equals("id") || header.endsWith("_id") || header.endsWith("_number")
+                    || header.endsWith("_key") || header.endsWith("_code")) {
+                String value = i < cells.length && cells[i] != null ? cells[i].trim() : "";
+                return value.isEmpty() ? null : value;
+            }
+        }
+        if (cells.length > 0 && cells[0] != null && !cells[0].trim().isEmpty()) {
+            return cells[0].trim();
+        }
+        return null;
+    }
+
+    private boolean isNumericColumn(String header) {
+        return header.contains("amount") || header.contains("sum") || header.contains("premium")
+                || header.contains("payout") || header.contains("price") || header.contains("year")
+                || header.contains("count") || header.contains("limit") || header.contains("balance");
+    }
+
+    private boolean isDateColumn(String header) {
+        return header.endsWith("_date") || header.endsWith("_at") || header.equals("date");
+    }
+
+    private boolean isEmailColumn(String header) {
+        return header.contains("email") || header.contains("mail");
+    }
+
+    private boolean isPhoneColumn(String header) {
+        return header.contains("phone");
+    }
+
+    private double ratio(long part, long total) {
+        return total > 0 ? round4((double) part / total) : 0.0;
     }
 
     private double compressibility(byte[] bytes) {
@@ -120,5 +262,8 @@ public class CsvInventoryService {
 
     private double round4(double value) {
         return Math.round(value * 10000.0) / 10000.0;
+    }
+
+    private record RowCheck(boolean domainViolation, boolean anomaly) {
     }
 }

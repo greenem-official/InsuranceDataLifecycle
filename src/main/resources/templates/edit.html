@@ -86,6 +86,19 @@
             </div>
 
             <div>
+                <label class="block text-slate-700 font-medium mb-1">Подразделение</label>
+                <input type="text" name="department" list="insuranceDepartments" th:value="${dataset.department}"
+                       class="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white focus:outline-none focus:border-slate-800">
+                <datalist id="insuranceDepartments">
+                    <option value="Розничное страхование">
+                    <option value="Урегулирование убытков">
+                    <option value="Андеррайтинг">
+                    <option value="Клиентский сервис">
+                    <option value="ИТ и данные">
+                </datalist>
+            </div>
+
+            <div>
                 <label class="block text-slate-700 font-medium mb-1">Срок хранения, дней</label>
                 <input type="number" name="retentionDays" min="1" th:value="${dataset.retentionDays}"
                        class="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white tabular-nums focus:outline-none focus:border-slate-800">

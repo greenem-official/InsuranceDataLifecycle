@@ -23,6 +23,12 @@ public class EcologyReportDto {
     private long daysSinceLastAccess;
     private boolean expired;
 
+    private double mandatoryFieldMetric;
+    private double domainViolationMetric;
+    private double anomalyMetric;
+    private double versionMetric;
+    private double derivedCopiesMetric;
+
     private List<RecommendationDto> recommendations;
 
     @Data

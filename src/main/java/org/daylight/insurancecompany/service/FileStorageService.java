@@ -21,6 +21,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -115,6 +116,36 @@ public class FileStorageService {
             }
         }
         return false;
+    }
+
+    public double getDataDirSizeMb() {
+        return directorySizeMb(props.getDataDir());
+    }
+
+    public double getBackupDirSizeMb() {
+        return directorySizeMb(props.getBackupDir());
+    }
+
+    private double directorySizeMb(String dir) {
+        Path base = Paths.get(dir).toAbsolutePath().normalize();
+        if (!Files.isDirectory(base)) {
+            return 0.0;
+        }
+        try (Stream<Path> stream = Files.walk(base)) {
+            long bytes = stream
+                    .filter(Files::isRegularFile)
+                    .mapToLong(path -> {
+                        try {
+                            return Files.size(path);
+                        } catch (IOException e) {
+                            return 0L;
+                        }
+                    })
+                    .sum();
+            return Math.round(bytes / (1024.0 * 1024.0) * 10000.0) / 10000.0;
+        } catch (IOException e) {
+            return 0.0;
+        }
     }
 
     private byte[] encrypt(byte[] content) {

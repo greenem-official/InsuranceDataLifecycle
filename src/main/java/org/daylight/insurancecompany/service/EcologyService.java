@@ -77,6 +77,12 @@ public class EcologyService {
 
         double compressibility = dataset.getCompressibilityRatio() != null
                 ? clamp01(dataset.getCompressibilityRatio()) : 0.0;
+        double domainViolation = dataset.getDomainViolationRatio() != null
+                ? clamp01(dataset.getDomainViolationRatio()) : 0.0;
+        double anomaly = dataset.getAnomalyRatio() != null
+                ? clamp01(dataset.getAnomalyRatio()) : 0.0;
+        double version = dataset.getVersionRowRatio() != null
+                ? clamp01(dataset.getVersionRowRatio()) : 0.0;
         long daysSinceLastAccess = dataset.getLastAccessedAt() != null
                 ? Math.max(0, ChronoUnit.DAYS.between(dataset.getLastAccessedAt(), Instant.now()))
                 : 0;
@@ -121,6 +127,11 @@ public class EcologyService {
                 .ageDays(ageDays)
                 .daysSinceLastAccess(daysSinceLastAccess)
                 .expired(expired)
+                .mandatoryFieldMetric(round4(missingRatio))
+                .domainViolationMetric(round4(domainViolation))
+                .anomalyMetric(round4(anomaly))
+                .versionMetric(round4(version))
+                .derivedCopiesMetric(round4(dByHash))
                 .recommendations(recommendations)
                 .build();
     }
