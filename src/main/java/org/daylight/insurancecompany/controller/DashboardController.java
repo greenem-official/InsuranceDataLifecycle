@@ -16,6 +16,7 @@ import org.daylight.insurancecompany.repositories.postgresql.DatasetSpecificatio
 import org.daylight.insurancecompany.repositories.postgresql.MetricsHistoryRepository;
 import org.daylight.insurancecompany.repositories.postgresql.RetentionRuleRepository;
 import org.daylight.insurancecompany.repositories.postgresql.UserRepository;
+import org.daylight.insurancecompany.service.ApiSourceService;
 import org.daylight.insurancecompany.service.BackupService;
 import org.daylight.insurancecompany.service.CsvInventoryService;
 import org.daylight.insurancecompany.service.DatabaseSourceService;
@@ -57,6 +58,7 @@ public class DashboardController {
     private final FileStorageService fileStorageService;
     private final DirectoryImportService directoryImportService;
     private final DatabaseSourceService databaseSourceService;
+    private final ApiSourceService apiSourceService;
 
     @GetMapping("/")
     public String dashboard(@AuthenticationPrincipal UserDetails principal,
@@ -212,6 +214,7 @@ public class DashboardController {
         model.addAttribute("importDir", directoryImportService.getImportDir());
         model.addAttribute("sourceDbUrl", databaseSourceService.getUrl());
         model.addAttribute("sourceDbSchema", databaseSourceService.getSchema());
+        model.addAttribute("sourceApiUrl", apiSourceService.getIndexUrl());
 
         return "dashboard";
     }
@@ -489,6 +492,65 @@ public class DashboardController {
         }
         redirectAttributes.addFlashAttribute("statusMessage",
                 "Импортировано таблиц из базы данных: " + imported + ", пропущено уже существующих: " + skipped);
+        return "redirect:/";
+    }
+
+    @PostMapping("/datasets/import-api")
+    public String importFromApi(@AuthenticationPrincipal UserDetails principal,
+                                @RequestParam(defaultValue = "1825") Integer retentionDays,
+                                RedirectAttributes redirectAttributes) {
+        User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
+        if (currentUser.getRole() != Role.OWNER && currentUser.getRole() != Role.STEWARD) {
+            throw new AccessDeniedException("Недостаточно прав для импорта наборов данных");
+        }
+        if (retentionDays == null || retentionDays <= 0) {
+            throw new IllegalArgumentException("Срок хранения должен быть положительным");
+        }
+        List<ApiSourceService.ApiDataset> apiDatasets = apiSourceService.listDatasets();
+        if (apiDatasets.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Внешний API источника не вернул наборов данных");
+            return "redirect:/";
+        }
+        int imported = 0;
+        int skipped = 0;
+        for (ApiSourceService.ApiDataset item : apiDatasets) {
+            if (datasetRepository.existsByName(item.name())) {
+                skipped++;
+                continue;
+            }
+            Dataset saved = datasetRepository.save(Dataset.builder()
+                    .owner(currentUser)
+                    .name(item.name())
+                    .category(item.category())
+                    .sizeMb(item.sizeMb())
+                    .recordCount(item.recordCount())
+                    .checksumMd5(item.checksumMd5())
+                    .lastAccessedAt(item.lastAccessedAt())
+                    .retentionDays(retentionDays)
+                    .createdAt(item.createdAt())
+                    .updatedAt(item.updatedAt())
+                    .sourceType("API")
+                    .sourceLocation(item.contentUrl().length() > 255
+                            ? item.contentUrl().substring(0, 255) : item.contentUrl())
+                    .build());
+            auditLogRepository.save(AuditLog.builder()
+                    .timestamp(Instant.now())
+                    .userId(currentUser.getId())
+                    .action(AuditAction.CREATE)
+                    .details(Map.of(
+                            "datasetId", saved.getId(),
+                            "name", saved.getName(),
+                            "fromApi", true,
+                            "apiType", item.type() == null ? "" : item.type(),
+                            "apiOwner", item.owner() == null ? "" : item.owner()
+                    ))
+                    .build());
+            ecologyService.evaluateAndSave(saved.getId(), currentUser.getId());
+            imported++;
+        }
+        redirectAttributes.addFlashAttribute("statusMessage",
+                "Импортировано наборов из API: " + imported + ", пропущено уже существующих: " + skipped);
         return "redirect:/";
     }
 

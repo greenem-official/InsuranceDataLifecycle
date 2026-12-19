@@ -1,0 +1,32 @@
+[
+ {
+  "name": "partners_2026",
+  "category": "Перестрахование",
+  "type": "application/json",
+  "owner": "external.partner",
+  "contentUrl": "/data/partners_2026.json",
+  "createdAt": "2025-02-10T09:00:00Z",
+  "updatedAt": "2026-12-01T12:00:00Z",
+  "lastAccessedAt": "2026-12-10T08:30:00Z"
+ },
+ {
+  "name": "claims_api_feed",
+  "category": "Убытки",
+  "type": "application/json",
+  "owner": "claims.provider",
+  "contentUrl": "/data/claims_api_feed.json",
+  "createdAt": "2024-11-15T10:00:00Z",
+  "updatedAt": "2025-09-20T16:45:00Z",
+  "lastAccessedAt": "2025-10-01T09:00:00Z"
+ },
+ {
+  "name": "agents_api_feed",
+  "category": "Клиентская база",
+  "type": "application/json",
+  "owner": "crm.integration",
+  "contentUrl": "/data/agents_api_feed.json",
+  "createdAt": "2026-02-01T08:00:00Z",
+  "updatedAt": "2026-12-12T11:20:00Z",
+  "lastAccessedAt": "2026-12-18T14:10:00Z"
+ }
+]

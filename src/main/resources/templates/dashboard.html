@@ -211,7 +211,7 @@
                     <span class="w-2 h-2 rounded-full bg-teal-700"></span>
                     <h2 class="text-sm font-semibold text-slate-900">Инвентаризация и загрузка набора данных</h2>
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5 pl-4">Автоматический сбор метаданных из CSV, каталога import или базы данных источника либо ручная регистрация</p>
+                <p class="text-xs text-slate-500 mt-0.5 pl-4">Автоматический сбор метаданных из CSV, каталога import, базы данных или внешнего API либо ручная регистрация</p>
             </div>
             <span class="text-[11px] font-mono-num px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-600">CSV · UTF-8</span>
         </div>
@@ -310,6 +310,24 @@
                        class="w-24 border border-slate-300 rounded px-2.5 py-1.5 bg-white tabular-nums focus:outline-none focus:border-slate-800">
                 <button type="submit" class="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-medium px-3 py-1.5 rounded transition">
                     Импортировать таблицы из БД
+                </button>
+            </div>
+        </form>
+
+        <form th:action="@{/datasets/import-api}" method="post"
+              class="px-5 py-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="min-w-0">
+                <div class="text-slate-700 font-medium">Подключение к внешнему API источника</div>
+                <div class="text-slate-500 mt-0.5 break-all">
+                    Каталог наборов: <code class="font-mono-num" th:text="${sourceApiUrl}">http://localhost:5410/api/datasets.json</code>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="text-slate-700 font-medium" for="apiRetentionDays">Срок хранения, дней</label>
+                <input id="apiRetentionDays" type="number" name="retentionDays" value="1825" min="1"
+                       class="w-24 border border-slate-300 rounded px-2.5 py-1.5 bg-white tabular-nums focus:outline-none focus:border-slate-800">
+                <button type="submit" class="border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-medium px-3 py-1.5 rounded transition">
+                    Импортировать наборы из API
                 </button>
             </div>
         </form>
