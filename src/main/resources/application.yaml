@@ -46,4 +46,5 @@ app:
     stale-days: 365
     data-dir: data/files
     backup-dir: data/backups
+    import-dir: import
     encryption-key: local-development-key
