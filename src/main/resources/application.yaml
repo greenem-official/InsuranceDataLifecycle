@@ -37,6 +37,20 @@ app:
       duplicates: 0.30
       stale: 0.25
       quality: 0.25
+    redundancy:
+      duplicates: 0.35
+      derived-copies: 0.25
+      compressibility: 0.20
+      versions: 0.20
+    relevance:
+      stale: 0.30
+      expired: 0.25
+      avg-age: 0.25
+      max-age: 0.20
+    quality:
+      missing: 0.40
+      domain-violations: 0.30
+      anomalies: 0.30
   retention:
     check-interval-ms: 3600000
     initial-delay-ms: 60000

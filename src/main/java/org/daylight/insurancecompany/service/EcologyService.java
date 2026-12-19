@@ -23,20 +23,6 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class EcologyService {
-    private static final double R_DUP_ROWS = 0.35;
-    private static final double R_DUP_HASH = 0.25;
-    private static final double R_COMPRESS = 0.20;
-    private static final double R_VERSION = 0.20;
-
-    private static final double A_STALE = 0.30;
-    private static final double A_EXPIRED = 0.25;
-    private static final double A_AGE_AVG = 0.25;
-    private static final double A_AGE_MAX = 0.20;
-
-    private static final double Q_MISSING = 0.40;
-    private static final double Q_DOMAIN = 0.30;
-    private static final double Q_ANOMALY = 0.30;
-
     private final DatasetRepository datasetRepository;
     private final MetricsHistoryRepository metricsHistoryRepository;
     private final AuditLogRepository auditLogRepository;
@@ -165,17 +151,21 @@ public class EcologyService {
     }
 
     private double redundancy(Components m) {
-        return clamp01(R_DUP_ROWS * m.dupRows() + R_DUP_HASH * m.dupHash()
-                + R_COMPRESS * m.compressibility() + R_VERSION * m.version());
+        EcologyProperties.RedundancyWeights w = props.getRedundancy();
+        return clamp01(w.getDuplicates() * m.dupRows() + w.getDerivedCopies() * m.dupHash()
+                + w.getCompressibility() * m.compressibility() + w.getVersions() * m.version());
     }
 
     private double relevance(Components m) {
-        return clamp01(A_STALE * m.staleShare() + A_EXPIRED * m.expiredShare()
-                + A_AGE_AVG * m.avgAgeNorm() + A_AGE_MAX * m.maxAgeNorm());
+        EcologyProperties.RelevanceWeights w = props.getRelevance();
+        return clamp01(w.getStale() * m.staleShare() + w.getExpired() * m.expiredShare()
+                + w.getAvgAge() * m.avgAgeNorm() + w.getMaxAge() * m.maxAgeNorm());
     }
 
     private double quality(Components m) {
-        return clamp01(Q_MISSING * m.missing() + Q_DOMAIN * m.domain() + Q_ANOMALY * m.anomaly());
+        EcologyProperties.QualityWeights w = props.getQuality();
+        return clamp01(w.getMissing() * m.missing() + w.getDomainViolations() * m.domain()
+                + w.getAnomalies() * m.anomaly());
     }
 
     private double index(Components m, EcologyProperties.Weights w) {
