@@ -12,6 +12,7 @@ services:
       - "5405:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
+      - ./init_source.sql:/docker-entrypoint-initdb.d/02-source.sql:ro
 
   mongo:
     image: mongo:7

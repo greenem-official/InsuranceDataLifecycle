@@ -18,6 +18,7 @@ import org.daylight.insurancecompany.repositories.postgresql.RetentionRuleReposi
 import org.daylight.insurancecompany.repositories.postgresql.UserRepository;
 import org.daylight.insurancecompany.service.BackupService;
 import org.daylight.insurancecompany.service.CsvInventoryService;
+import org.daylight.insurancecompany.service.DatabaseSourceService;
 import org.daylight.insurancecompany.service.DirectoryImportService;
 import org.daylight.insurancecompany.service.EcologyService;
 import org.daylight.insurancecompany.service.FileStorageService;
@@ -55,6 +56,7 @@ public class DashboardController {
     private final StorageCostService storageCostService;
     private final FileStorageService fileStorageService;
     private final DirectoryImportService directoryImportService;
+    private final DatabaseSourceService databaseSourceService;
 
     @GetMapping("/")
     public String dashboard(@AuthenticationPrincipal UserDetails principal,
@@ -208,6 +210,8 @@ public class DashboardController {
         model.addAttribute("retentionRules", retentionRuleRepository.findAll());
         model.addAttribute("costReport", costReport);
         model.addAttribute("importDir", directoryImportService.getImportDir());
+        model.addAttribute("sourceDbUrl", databaseSourceService.getUrl());
+        model.addAttribute("sourceDbSchema", databaseSourceService.getSchema());
 
         return "dashboard";
     }
@@ -352,6 +356,8 @@ public class DashboardController {
                 .duplicateRowRatio(csvDupRatio)
                 .missingFieldRatio(csvMissRatio)
                 .compressibilityRatio(csvCompressibility)
+                .sourceType(file != null && !file.isEmpty() ? "UPLOAD" : "MANUAL")
+                .sourceLocation(storageKey)
                 .build());
 
         auditLogRepository.save(AuditLog.builder()
@@ -407,6 +413,8 @@ public class DashboardController {
                     .compressibilityRatio(inventory.getCompressibilityRatio())
                     .createdAt(file.createdAt())
                     .updatedAt(file.updatedAt())
+                    .sourceType("DIRECTORY")
+                    .sourceLocation(file.name() + ".csv")
                     .build());
             auditLogRepository.save(AuditLog.builder()
                     .timestamp(Instant.now())
@@ -423,6 +431,64 @@ public class DashboardController {
             imported++;
         }
         redirectAttributes.addFlashAttribute("statusMessage", "Импортировано наборов из каталога: " + imported);
+        return "redirect:/";
+    }
+
+    @PostMapping("/datasets/import-db")
+    public String importFromDatabase(@AuthenticationPrincipal UserDetails principal,
+                                     @RequestParam(defaultValue = "1825") Integer retentionDays,
+                                     RedirectAttributes redirectAttributes) {
+        User currentUser = userRepository.findByEmail(principal.getUsername()).orElseThrow();
+        if (currentUser.getRole() != Role.OWNER && currentUser.getRole() != Role.STEWARD) {
+            throw new AccessDeniedException("Недостаточно прав для импорта наборов данных");
+        }
+        if (retentionDays == null || retentionDays <= 0) {
+            throw new IllegalArgumentException("Срок хранения должен быть положительным");
+        }
+        List<DatabaseSourceService.SourceTable> tables = databaseSourceService.listTables();
+        if (tables.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "В схеме " + databaseSourceService.getSchema() + " базы данных источника нет таблиц");
+            return "redirect:/";
+        }
+        int imported = 0;
+        int skipped = 0;
+        for (DatabaseSourceService.SourceTable table : tables) {
+            if (datasetRepository.existsByName(table.name())) {
+                skipped++;
+                continue;
+            }
+            Dataset saved = datasetRepository.save(Dataset.builder()
+                    .owner(currentUser)
+                    .name(table.name())
+                    .category(table.category())
+                    .sizeMb(table.sizeMb())
+                    .recordCount(table.recordCount())
+                    .checksumMd5(table.checksumMd5())
+                    .lastAccessedAt(table.lastAccessedAt())
+                    .retentionDays(retentionDays)
+                    .createdAt(table.createdAt())
+                    .updatedAt(table.updatedAt())
+                    .sourceType("DATABASE")
+                    .sourceLocation(databaseSourceService.getSchema() + "." + table.name())
+                    .build());
+            auditLogRepository.save(AuditLog.builder()
+                    .timestamp(Instant.now())
+                    .userId(currentUser.getId())
+                    .action(AuditAction.CREATE)
+                    .details(Map.of(
+                            "datasetId", saved.getId(),
+                            "name", saved.getName(),
+                            "fromDatabase", true,
+                            "sourceTable", table.name(),
+                            "tableType", table.tableType()
+                    ))
+                    .build());
+            ecologyService.evaluateAndSave(saved.getId(), currentUser.getId());
+            imported++;
+        }
+        redirectAttributes.addFlashAttribute("statusMessage",
+                "Импортировано таблиц из базы данных: " + imported + ", пропущено уже существующих: " + skipped);
         return "redirect:/";
     }
 
